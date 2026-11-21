@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { listTrash, restoreUser, listDeletedOrders, restoreOrder } from "../../api/admin";
 import { getPaymentBand, getPaymentBandStyles } from "../../utils/paymentStatus";
+import Money from "../../components/Money";
 
 export default function Trash() {
   const [tab, setTab] = useState("users");
@@ -152,8 +153,7 @@ function OrdersTab() {
               <div>
                 <p className="font-semibold text-navy-900">{order.order_number}</p>
                 <p className="text-xs text-navy-900/70">
-                  {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · ₦
-                  {Number(order.total_amount).toLocaleString()} ·{" "}
+                  {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · <Money value={order.total_amount} /> ·{" "}
                   <span className="capitalize">{order.status === "pending" ? "Order Confirmed" : order.status}</span>
                 </p>
               </div>
@@ -174,8 +174,7 @@ function OrdersTab() {
               <ul className="mt-3 pt-3 border-t border-navy-900/10 text-xs text-navy-900/70 flex flex-col gap-1">
                 {order.items.map((item, i) => (
                   <li key={i}>
-                    {item.product_name} {item.variant_size ? `(${item.variant_size})` : ""} × {item.quantity} — ₦
-                    {Number(item.line_total).toLocaleString()}
+                    {item.product_name} {item.variant_size ? `(${item.variant_size})` : ""} × {item.quantity} — <Money value={item.line_total} />
                   </li>
                 ))}
               </ul>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { salesReport, inventoryReport, repRevenueBreakdown, userTotals, monthlyRevenue } from "../../api/admin";
 import RepRevenueDrilldown from "../../components/RepRevenueDrilldown";
+import { usePrivacy, useMoney } from "../../context/PrivacyContext";
 
 // Rounded-top-only bar path, anchored flat to the baseline — a plain
 // four-corner rounded rect looks wrong sitting on an axis line.
@@ -30,6 +31,7 @@ function formatMonth(yyyyMm) {
 // heading names it); every bar gets a direct value label since a monthly
 // series rarely has more than a dozen points to label.
 function MonthlyRevenueChart({ data }) {
+  const { hidden } = usePrivacy();
   const [hovered, setHovered] = useState(null);
 
   if (!data || data.length === 0) {
@@ -61,6 +63,7 @@ function MonthlyRevenueChart({ data }) {
   // instead of "₦1.7M", which is correct but easy to misread as a number
   // over a thousand times too large at a glance.
   const formatNaira = (n) => {
+    if (hidden) return "₦••••";
     if (n >= 1_000_000) return `₦${(n / 1_000_000).toLocaleString(undefined, { maximumFractionDigits: 1 })}M`;
     if (n >= 1000) return `₦${(n / 1000).toLocaleString(undefined, { maximumFractionDigits: 1 })}k`;
     return `₦${Math.round(n)}`;
@@ -183,6 +186,7 @@ function LowStockSection({ lowStock }) {
 }
 
 export default function Overview() {
+  const money = useMoney();
   const [sales, setSales] = useState(null);
   const [inventory, setInventory] = useState(null);
   const [repRows, setRepRows] = useState(null);
@@ -235,7 +239,7 @@ export default function Overview() {
         <StatCard label="Total Orders" value={sales.summary.order_count} />
         <StatCard
           label="Total Revenue"
-          value={`₦${Number(sales.summary.total_revenue).toLocaleString()}`}
+          value={money(sales.summary.total_revenue)}
           accent="text-green-700"
         />
         <StatCard
@@ -255,13 +259,13 @@ export default function Overview() {
         <StatCard label="Sales Rep Orders" value={salesRepTotals.orders} />
         <StatCard
           label="Sales Rep Revenue"
-          value={`₦${salesRepTotals.revenue.toLocaleString()}`}
+          value={money(salesRepTotals.revenue)}
           accent="text-green-700"
         />
         <StatCard label="Distributor Orders" value={distributorTotals.orders} />
         <StatCard
           label="Distributor Revenue"
-          value={`₦${distributorTotals.revenue.toLocaleString()}`}
+          value={money(distributorTotals.revenue)}
           accent="text-green-700"
         />
       </div>

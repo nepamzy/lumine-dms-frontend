@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { listMyOrders } from "../api/orders";
 import { getOrderListBadge } from "../utils/paymentStatus";
 import ExpiringBatchesList from "../components/ExpiringBatchesList";
+import Money from "../components/Money";
 
 export default function CustomerDashboard() {
   const [tab, setTab] = useState("orders");
@@ -65,7 +66,7 @@ export default function CustomerDashboard() {
                   </div>
                   <div className="text-right">
                     <p className="font-display font-bold text-navy-800 mb-1">
-                      ₦{Number(order.total_amount).toLocaleString()}
+                      <Money value={order.total_amount} />
                     </p>
                     <span className={`text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full ${badge.bg} ${badge.text}`}>
                       {badge.label}

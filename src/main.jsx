@@ -5,6 +5,7 @@ import * as Sentry from "@sentry/react";
 import App from "./App";
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
+import { PrivacyProvider } from "./context/PrivacyContext";
 import "./index.css";
 
 // No-ops if VITE_SENTRY_DSN isn't set, so local dev works fine unconfigured.
@@ -18,7 +19,9 @@ ReactDOM.createRoot(document.getElementById("root")).render(
     <BrowserRouter>
       <AuthProvider>
         <CartProvider>
-          <App />
+          <PrivacyProvider>
+            <App />
+          </PrivacyProvider>
         </CartProvider>
       </AuthProvider>
     </BrowserRouter>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { listAllOrders, assignDistributor, listDistributors } from "../../api/admin";
 import { getPaymentBand, getPaymentBandStyles } from "../../utils/paymentStatus";
+import Money from "../../components/Money";
 
 export default function Orders() {
   const [orders, setOrders] = useState([]);
@@ -45,8 +46,7 @@ export default function Orders() {
         <Link to={`/orders/${order.id}`} className="flex-1">
           <p className="font-semibold text-navy-900">{order.order_number}</p>
           <p className="text-xs text-navy-900/70">
-            {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · ₦
-            {Number(order.total_amount).toLocaleString()}
+            {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · <Money value={order.total_amount} />
             {" · "}
             <span className="capitalize">{order.buyerKind}</span>
             {order.registered_under_distributor_name && (

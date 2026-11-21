@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Link } from "react-router-dom";
 import { listCustomers, getCustomerHistory, getDistributorHierarchySalesReps, getDistributorHierarchyCustomers } from "../api/admin";
 import { packLabelFor } from "../utils/packSizes";
+import Money from "./Money";
+import { useMoney } from "../context/PrivacyContext";
 
 function PaymentBadge({ percent }) {
   const style =
@@ -31,6 +33,7 @@ function StatCard({ label, value }) {
 // delivery status. `type` controls a couple of label differences only;
 // the shape of `data` ({ profile, orders, summary }) is otherwise the same.
 export default function ActivityHistoryModal({ type, data, loading, onClose }) {
+  const money = useMoney();
   const isDistributor = type === "distributor";
   const isSalesRep = isDistributor && data?.profile?.distributor_type === "sales_rep";
   const isTrueDistributor = isDistributor && data?.profile?.distributor_type === "distributor";
@@ -148,7 +151,7 @@ export default function ActivityHistoryModal({ type, data, loading, onClose }) {
               <StatCard label="Total orders" value={data.summary.totalOrders} />
               <StatCard
                 label={isDistributor ? "Revenue" : "Total spent"}
-                value={`₦${(isDistributor ? data.summary.totalRevenue : data.summary.totalSpent).toLocaleString()}`}
+                value={money(isDistributor ? data.summary.totalRevenue : data.summary.totalSpent)}
               />
               <StatCard label="Pending payment" value={data.summary.pendingPayments} />
               <StatCard label="Failed payment" value={data.summary.failedPayments} />
@@ -234,7 +237,7 @@ export default function ActivityHistoryModal({ type, data, loading, onClose }) {
                           <p className="text-xs text-navy-900/45">{r.full_name} · {r.email} · {r.phone}</p>
                         </div>
                         <div className="text-right">
-                          <p className="text-xs font-semibold text-navy-900">₦{Number(r.total_revenue).toLocaleString()}</p>
+                          <p className="text-xs font-semibold text-navy-900"><Money value={r.total_revenue} /></p>
                           <p className="text-[11px] text-navy-900/45">{r.customer_count} customer{r.customer_count === "1" ? "" : "s"}</p>
                         </div>
                       </div>
@@ -303,7 +306,7 @@ export default function ActivityHistoryModal({ type, data, loading, onClose }) {
                         </div>
                         <div className="flex flex-col items-end gap-1">
                           <PaymentBadge percent={o.payment_percent} />
-                          <span className="font-semibold text-navy-900 text-xs">₦{Number(o.total_amount).toLocaleString()}</span>
+                          <span className="font-semibold text-navy-900 text-xs"><Money value={o.total_amount} /></span>
                         </div>
                       </Link>
                     ))}
@@ -379,7 +382,7 @@ export default function ActivityHistoryModal({ type, data, loading, onClose }) {
                     <ul className="text-xs text-navy-900/70 mb-2">
                       {o.items.map((item, idx) => (
                         <li key={idx}>
-                          {item.size ? packLabelFor(item.quantity, item.size) : item.quantity} × {item.productName}{item.size ? ` (${item.size})` : ""} — ₦{Number(item.lineTotal).toLocaleString()}
+                          {item.size ? packLabelFor(item.quantity, item.size) : item.quantity} × {item.productName}{item.size ? ` (${item.size})` : ""} — <Money value={item.lineTotal} />
                         </li>
                       ))}
                     </ul>
@@ -389,7 +392,7 @@ export default function ActivityHistoryModal({ type, data, loading, onClose }) {
                         {o.delivery_status ? `Delivery: ${o.delivery_status}` : "Not yet out for delivery"}
                       </span>
                       <span className="font-semibold text-navy-900">
-                        ₦{Number(o.total_amount).toLocaleString()}
+                        <Money value={o.total_amount} />
                       </span>
                     </div>
                     <Link

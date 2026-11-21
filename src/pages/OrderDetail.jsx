@@ -6,6 +6,7 @@ import { deleteOrder } from "../api/admin";
 import { quarterPackUnits, packLabelFor } from "../utils/packSizes";
 import OrderStatusStepper from "../components/OrderStatusStepper";
 import PaymentPanel from "../components/PaymentPanel";
+import Money from "../components/Money";
 
 export default function OrderDetail() {
   const { id } = useParams();
@@ -271,7 +272,7 @@ export default function OrderDetail() {
           </p>
         </div>
         <p className="font-display font-bold text-xl text-navy-900">
-          ₦{Number(order.total_amount).toLocaleString()}
+          <Money value={order.total_amount} />
         </p>
       </div>
 
@@ -422,7 +423,7 @@ export default function OrderDetail() {
                   {item.product_name} — {item.variant_size} × {packLabelFor(item.quantity, item.variant_size)}
                 </span>
                 <span className="font-semibold text-navy-900">
-                  ₦{Number(item.line_total).toLocaleString()}
+                  <Money value={item.line_total} />
                 </span>
               </div>
             ))}
@@ -489,7 +490,7 @@ export default function OrderDetail() {
                   {s.product_name} — {s.variant_size} × {packLabelFor(s.quantity, s.variant_size)}
                   {s.note && <span className="text-navy-900/40"> · {s.note}</span>}
                 </span>
-                <span className="font-semibold text-status-danger">−₦{Number(s.amount).toLocaleString()}</span>
+                <span className="font-semibold text-status-danger">−<Money value={s.amount} /></span>
               </div>
             ))}
           </div>

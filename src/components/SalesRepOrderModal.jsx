@@ -3,6 +3,7 @@ import { getOrder } from "../api/orders";
 import { packLabelFor } from "../utils/packSizes";
 import OrderStatusStepper from "./OrderStatusStepper";
 import PaymentPanel from "./PaymentPanel";
+import Money from "./Money";
 
 // Full order detail — items, delivery stage, and complete payment
 // history/receipts — inline on the sales rep dashboard, so a rep never has
@@ -53,13 +54,13 @@ export default function SalesRepOrderModal({ orderId, onClose }) {
                     <span className="text-navy-900/70">
                       {item.product_name} — {item.variant_size} × {packLabelFor(item.quantity, item.variant_size)}
                     </span>
-                    <span className="font-semibold text-navy-900">₦{Number(item.line_total).toLocaleString()}</span>
+                    <span className="font-semibold text-navy-900"><Money value={item.line_total} /></span>
                   </div>
                 ))}
               </div>
               <div className="border-t border-navy-900/10 mt-2 pt-2 flex justify-between font-display font-bold text-navy-900">
                 <span>Total</span>
-                <span>₦{Number(order.total_amount).toLocaleString()}</span>
+                <span><Money value={order.total_amount} /></span>
               </div>
             </div>
 

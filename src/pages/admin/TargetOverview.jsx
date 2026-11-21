@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { listDistributors, listRepCycles, getTargetOverviewForRep } from "../../api/admin";
+import Money from "../../components/Money";
+import { useMoney } from "../../context/PrivacyContext";
 
 function StatCard({ label, value }) {
   return (
@@ -79,6 +81,7 @@ const formatPacks = (n) => {
 };
 
 export default function TargetOverview() {
+  const money = useMoney();
   const [reps, setReps] = useState(null);
   const [repSearch, setRepSearch] = useState("");
   const [selectedRep, setSelectedRep] = useState(null);
@@ -175,7 +178,7 @@ export default function TargetOverview() {
               <StatCard label="Total Packs Sold" value={formatPacks(cycleData?.summary.totalPacks ?? 0)} />
               <StatCard
                 label="Total Revenue"
-                value={`₦${Number(cycleData?.summary.totalRevenue ?? 0).toLocaleString()}`}
+                value={money(cycleData?.summary.totalRevenue ?? 0)}
               />
             </div>
 
@@ -198,7 +201,7 @@ export default function TargetOverview() {
                     <div className="flex items-center gap-3">
                       <span className="text-xs text-navy-900/60 whitespace-nowrap">{formatPacks(o.packs)} packs</span>
                       <span className="font-semibold text-navy-900 text-sm whitespace-nowrap">
-                        ₦{Number(o.total_amount).toLocaleString()}
+                        <Money value={o.total_amount} />
                       </span>
                       <Link
                         to={`/orders/${o.id}`}

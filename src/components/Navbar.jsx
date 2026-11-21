@@ -2,6 +2,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { useInstallPrompt } from "../utils/installPrompt";
+import PrivacyEyeButton from "./PrivacyEyeButton";
 import { usePushNotifications } from "../utils/pushNotifications";
 
 export default function Navbar() {
@@ -57,6 +58,7 @@ export default function Navbar() {
               🔕 Blocked
             </span>
           )}
+          {user && <PrivacyEyeButton />}
           {user && push.supported && push.permission !== "denied" && (
             <button
               onClick={push.subscribed ? push.disable : push.enable}

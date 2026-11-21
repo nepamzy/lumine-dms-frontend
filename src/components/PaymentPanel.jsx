@@ -3,6 +3,7 @@ import { getPaymentBand, getPaymentBandStyles } from "../utils/paymentStatus";
 import { initializePayment, logPayment, verifyPayment } from "../api/orders";
 import { downloadPaymentReceipt, downloadOrderReceipt } from "../utils/receipt";
 import { grossUpForPaystackFee } from "../utils/paystackFee";
+import Money from "./Money";
 
 const STATUS_LABELS = {
   pending: "Awaiting confirmation",
@@ -157,11 +158,11 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
 
       <div className="flex justify-between text-sm text-navy-900/70 mb-1">
         <span>Paid so far</span>
-        <span className="font-semibold text-navy-900">₦{order.payment.totalPaid.toLocaleString()}</span>
+        <span className="font-semibold text-navy-900"><Money value={order.payment.totalPaid} /></span>
       </div>
       <div className="flex justify-between text-sm text-navy-900/70 mb-4">
         <span>Remaining</span>
-        <span className="font-semibold text-navy-900">₦{remaining.toLocaleString()}</span>
+        <span className="font-semibold text-navy-900"><Money value={remaining} /></span>
       </div>
 
       <div className="w-full h-2 bg-navy-900/10 rounded-full mb-5 overflow-hidden">
@@ -184,7 +185,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
                     <span className={`font-semibold ${STATUS_STYLES[p.status]}`}>{STATUS_LABELS[p.status]}</span>
                   </span>
                   <span className="flex items-center gap-2">
-                    <span className="font-semibold text-navy-900">₦{Number(p.amount).toLocaleString()}</span>
+                    <span className="font-semibold text-navy-900"><Money value={p.amount} /></span>
                     {showReceipts && p.status === "successful" && (
                       <button
                         onClick={() => downloadPaymentReceipt(order, p, { generatedFor })}
@@ -259,7 +260,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
         <form onSubmit={handlePay} className="flex flex-col gap-2 pt-3 border-t border-navy-900/10">
           {showFirstPaymentHint && (
             <p className="text-xs text-navy-900/70">
-              Your first payment must be at least {firstPaymentMinPercent}% of the order total (₦{firstPaymentMinAmount.toLocaleString()}) unless it completes the order. After that, top-ups can be any amount.
+              Your first payment must be at least {firstPaymentMinPercent}% of the order total (<Money value={firstPaymentMinAmount} />) unless it completes the order. After that, top-ups can be any amount.
             </p>
           )}
           <input
@@ -277,15 +278,15 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
               <div className="bg-navy-900/[0.03] rounded-md px-3 py-2.5 text-xs text-navy-900/80 flex flex-col gap-1">
                 <div className="flex justify-between">
                   <span>Amount toward your order</span>
-                  <span className="font-semibold">₦{enteredAmount.toLocaleString()}</span>
+                  <span className="font-semibold"><Money value={enteredAmount} /></span>
                 </div>
                 <div className="flex justify-between">
                   <span>Paystack processing fee (est.)</span>
-                  <span className="font-semibold">₦{estimatedFee.toLocaleString()}</span>
+                  <span className="font-semibold"><Money value={estimatedFee} /></span>
                 </div>
                 <div className="flex justify-between border-t border-navy-900/10 pt-1 mt-0.5 text-navy-900">
                   <span className="font-semibold">You'll be charged</span>
-                  <span className="font-bold">₦{estimatedCharge.toLocaleString()}</span>
+                  <span className="font-bold"><Money value={estimatedCharge} /></span>
                 </div>
                 <p className="text-[10px] text-navy-900/50 mt-0.5">
                   This estimate is final Paystack-side. The exact fee depends on how you pay.
@@ -294,7 +295,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
             ) : (
               <p className="text-[11px] text-navy-900/50 bg-navy-900/[0.03] rounded-md px-3 py-2">
                 If you pay by bank transfer, Paystack adds its own small processing fee
-                (typically ~1.5% + ₦100) on top of ₦{enteredAmount.toLocaleString()} — charged
+                (typically ~1.5% + ₦100) on top of <Money value={enteredAmount} /> — charged
                 directly by Paystack, not Lumine. Other payment methods don't add anything extra.
               </p>
             )

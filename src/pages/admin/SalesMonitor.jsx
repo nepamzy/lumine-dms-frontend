@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { listAllSalesReps, auditHierarchyLinks, reassignSalesRep, listDistributors } from "../../api/admin";
+import Money from "../../components/Money";
 
 // Cross-distributor monitoring for admin — every sales rep on the
 // platform, in one sortable/searchable list, regardless of which
@@ -117,7 +118,7 @@ export default function SalesMonitor() {
               </div>
               <div className="flex items-center gap-3">
                 <div className="text-right">
-                  <p className="text-xs font-semibold text-navy-900">₦{Number(r.total_revenue).toLocaleString()}</p>
+                  <p className="text-xs font-semibold text-navy-900"><Money value={r.total_revenue} /></p>
                   <p className="text-[11px] text-navy-900/45">{r.customer_count} customer{r.customer_count === "1" ? "" : "s"}</p>
                 </div>
                 <select id={`reassign-${r.id}`} defaultValue={r.registered_by_distributor_id || ""} className="text-xs border border-navy-900/15 rounded-md px-2 py-1.5">

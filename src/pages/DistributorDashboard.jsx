@@ -24,6 +24,7 @@ import ExpiringBatchesList from "../components/ExpiringBatchesList";
 import PasswordInput from "../components/PasswordInput";
 import SalesRepOrderModal from "../components/SalesRepOrderModal";
 import STATE_LGAS from "../data/nigeria-states-lgas.json";
+import Money from "../components/Money";
 
 const NIGERIAN_STATES = Object.keys(STATE_LGAS);
 const CUSTOMER_TYPES = [
@@ -85,7 +86,7 @@ function DeliveryCard({ delivery, onDelivered, onFailed }) {
       <div className="flex items-start justify-between mb-3">
         <div>
           <p className="font-display font-bold text-navy-900">{delivery.order_number}</p>
-          <p className="text-sm text-navy-900/70 mt-0.5">₦{Number(delivery.total_amount).toLocaleString()}</p>
+          <p className="text-sm text-navy-900/70 mt-0.5"><Money value={delivery.total_amount} /></p>
         </div>
         <span className={`text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full ${STATUS_COLORS[delivery.gps_status]}`}>
           {delivery.gps_status.replace(/_/g, " ")}
@@ -345,7 +346,7 @@ function DistributorSimpleDashboard({ user }) {
                       </div>
                       <div className="text-right">
                         <p className="font-display font-bold text-navy-800 mb-1">
-                          ₦{Number(order.total_amount).toLocaleString()}
+                          <Money value={order.total_amount} />
                         </p>
                         <span className={`text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full ${badge.bg} ${badge.text}`}>
                           {badge.label}
@@ -655,7 +656,7 @@ function HierarchyCustomersTab() {
                   </span>
                 </div>
                 <p className="text-xs text-navy-900/45 mb-1">{new Date(o.created_at).toLocaleDateString()}</p>
-                <p className="font-semibold text-navy-900 text-sm">₦{Number(o.total_amount).toLocaleString()}</p>
+                <p className="font-semibold text-navy-900 text-sm"><Money value={o.total_amount} /></p>
               </Link>
             ))}
           </div>
@@ -728,7 +729,7 @@ function HierarchySalesRepsTab() {
                 <p className="text-xs text-navy-900/70">{r.full_name} · {r.email} · {r.phone}</p>
               </div>
               <div className="text-right">
-                <p className="text-sm font-semibold text-navy-900">₦{Number(r.total_revenue).toLocaleString()}</p>
+                <p className="text-sm font-semibold text-navy-900"><Money value={r.total_revenue} /></p>
                 <p className="text-[11px] text-navy-900/50">{r.customer_count} customer{r.customer_count === "1" ? "" : "s"}</p>
               </div>
             </div>
@@ -830,8 +831,8 @@ function PaymentStandingTab() {
                   </div>
                   <div className="flex items-center justify-between gap-4 pt-3 border-t border-navy-900/10">
                     <div className="text-xs text-navy-900/70">
-                      <p>Paid: ₦{Number(o.paid_amount).toLocaleString()}</p>
-                      <p>Remaining: ₦{remaining.toLocaleString()}</p>
+                      <p>Paid: <Money value={o.paid_amount} /></p>
+                      <p>Remaining: <Money value={remaining} /></p>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -912,7 +913,7 @@ function PaymentStandingTab() {
                               {Math.round(c.paymentPercent)}%
                             </span>
                             <span className="text-xs text-navy-900/50">
-                              ₦{Number(c.total_paid).toLocaleString()} / ₦{Number(c.total_owed).toLocaleString()}
+                              <Money value={c.total_paid} /> / <Money value={c.total_owed} />
                             </span>
                           </div>
                         </button>
@@ -1013,8 +1014,8 @@ function TrackRecordTab() {
                   </div>
                   <div className="mt-3 pt-3 border-t border-navy-900/10 flex items-center justify-between gap-4">
                     <div className="text-xs text-navy-900/70">
-                      <p>Paid: ₦{Number(o.paid_amount).toLocaleString()}</p>
-                      <p>Remaining: ₦{remaining.toLocaleString()}</p>
+                      <p>Paid: <Money value={o.paid_amount} /></p>
+                      <p>Remaining: <Money value={remaining} /></p>
                     </div>
                     <div className="flex items-center gap-2">
                       <button
@@ -1376,7 +1377,7 @@ function SalesRepDashboard({ user, roleLabel }) {
                     </p>
                   </div>
                   <div className="text-right">
-                    <p className="font-semibold text-navy-800 mb-1">₦{Number(o.total_amount).toLocaleString()}</p>
+                    <p className="font-semibold text-navy-800 mb-1"><Money value={o.total_amount} /></p>
                     <span className={`text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full whitespace-nowrap ${badge.bg} ${badge.text}`}>
                       {badge.label}
                     </span>

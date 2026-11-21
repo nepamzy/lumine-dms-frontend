@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { getDistributorHistory } from "../api/admin";
+import Money from "./Money";
 
 function SearchInput({ value, onChange, placeholder }) {
   return (
@@ -85,7 +86,7 @@ export default function RepRevenueDrilldown({ rows, lockType = null }) {
           {individual.business_name || individual.full_name}
         </h4>
         <p className="text-xs text-navy-900/70 mb-4">
-          ₦{Number(individual.revenue).toLocaleString()} total · {individual.completed_count} completed ·{" "}
+          <Money value={individual.revenue} /> total · {individual.completed_count} completed ·{" "}
           {individual.pending_count} pending
         </p>
         {ordersLoading ? (
@@ -99,7 +100,7 @@ export default function RepRevenueDrilldown({ rows, lockType = null }) {
                 <div>
                   <p className="font-semibold text-navy-900 text-sm">{o.order_number}</p>
                   <p className="text-xs text-navy-900/45">
-                    {new Date(o.created_at).toLocaleDateString()} · ₦{Number(o.total_amount).toLocaleString()}
+                    {new Date(o.created_at).toLocaleDateString()} · <Money value={o.total_amount} />
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -166,7 +167,7 @@ export default function RepRevenueDrilldown({ rows, lockType = null }) {
                         {i.completed_count} completed · {i.pending_count} pending
                       </p>
                     </div>
-                    <span className="font-semibold text-navy-900 text-sm">₦{Number(i.revenue).toLocaleString()}</span>
+                    <span className="font-semibold text-navy-900 text-sm"><Money value={i.revenue} /></span>
                   </button>
                 ))}
               </div>
@@ -194,7 +195,7 @@ export default function RepRevenueDrilldown({ rows, lockType = null }) {
               className="border border-navy-900/10 rounded-md p-3 flex items-center justify-between text-left hover:shadow-md transition-shadow"
             >
               <span className="font-semibold text-navy-900 text-sm">{s.state}</span>
-              <span className="text-sm text-navy-900/70">₦{s.revenue.toLocaleString()} · {s.order_count} orders</span>
+              <span className="text-sm text-navy-900/70"><Money value={s.revenue} /> · {s.order_count} orders</span>
             </button>
           ))}
         </div>

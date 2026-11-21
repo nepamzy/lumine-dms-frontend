@@ -2,6 +2,7 @@ import { useState, lazy, Suspense } from "react";
 import Overview from "./admin/Overview";
 import Products from "./admin/Products";
 import Orders from "./admin/Orders";
+import UnhandledOrders from "./admin/UnhandledOrders";
 import DistributorTypeList from "./admin/DistributorTypeList";
 import Customers from "./admin/Customers";
 import ExpiringProductBatchesList from "../components/ExpiringProductBatchesList";
@@ -15,6 +16,7 @@ const TABS = [
   { key: "overview", label: "Overview", Component: Overview },
   { key: "products", label: "Products", Component: Products },
   { key: "orders", label: "Orders", Component: Orders },
+  { key: "unhandled", label: "Unhandled Orders", Component: UnhandledOrders },
   {
     key: "distributors",
     label: "Distributors",
@@ -50,7 +52,7 @@ export default function AdminDashboard() {
       <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Admin Dashboard</h1>
       <p className="text-navy-900/70 text-sm mb-6">Lumine DMS control center — Bonchris Industry Nig. Ltd</p>
 
-      <div className="flex gap-1 border-b border-navy-900/10 mb-8">
+      <div className="flex gap-1 overflow-x-auto border-b border-navy-900/10 mb-8">
         {TABS.map((tab) => (
           <button
             key={tab.key}
