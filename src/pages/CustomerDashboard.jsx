@@ -4,6 +4,7 @@ import { listMyOrders } from "../api/orders";
 import { getOrderListBadge } from "../utils/paymentStatus";
 import ExpiringBatchesList from "../components/ExpiringBatchesList";
 import Money from "../components/Money";
+import PaymentsTab from "../components/PaymentsTab";
 
 export default function CustomerDashboard() {
   const [tab, setTab] = useState("orders");
@@ -21,7 +22,7 @@ export default function CustomerDashboard() {
       <h1 className="font-display font-bold text-2xl text-navy-900 mb-6">My Orders</h1>
 
       <div className="flex gap-1 border-b border-navy-900/10 mb-6">
-        {["orders", "expiring"].map((t) => (
+        {["orders", "payments", "expiring"].map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
@@ -29,13 +30,15 @@ export default function CustomerDashboard() {
               tab === t ? "border-gold-500 text-navy-900" : "border-transparent text-navy-900/70 hover:text-navy-900"
             }`}
           >
-            {t === "orders" ? "Orders" : "Expiring Batches"}
+            {t === "orders" ? "Orders" : t === "payments" ? "Payments" : "Expiring Batches"}
           </button>
         ))}
       </div>
 
       {tab === "expiring" ? (
         <ExpiringBatchesList />
+      ) : tab === "payments" ? (
+        <PaymentsTab />
       ) : (
         <>
           {loading && <p className="text-navy-900/70">Loading your orders…</p>}

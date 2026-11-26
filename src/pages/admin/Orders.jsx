@@ -49,6 +49,10 @@ export default function Orders() {
             {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · <Money value={order.total_amount} />
             {" · "}
             <span className="capitalize">{order.buyerKind}</span>
+            {" · Rep: "}
+            <span className="font-semibold text-navy-900">
+              {order.sales_rep_name || (order.buyerKind === "sales_rep" ? "Own order" : "Unassigned")}
+            </span>
             {order.registered_under_distributor_name && (
               <>
                 {" · "}

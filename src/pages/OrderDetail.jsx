@@ -101,6 +101,14 @@ export default function OrderDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // "Pay Now" from the Payments tab lands here with ?pay=1 — bring the
+  // payment form into view once the order has loaded.
+  const wantsPay = searchParams.get("pay") === "1";
+  useEffect(() => {
+    if (!wantsPay || !order) return;
+    document.getElementById("payment-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [wantsPay, order?.id]);
+
   if (loading) return <p className="max-w-2xl mx-auto px-6 py-16 text-navy-900/70">Loading…</p>;
   if (!order) return <p className="max-w-2xl mx-auto px-6 py-16 text-navy-900/70">Order not found.</p>;
 
@@ -270,6 +278,15 @@ export default function OrderDetail() {
           <p className="text-navy-900/70 text-sm">
             Placed {new Date(order.created_at).toLocaleDateString()}
           </p>
+          <p className="text-navy-900/70 text-sm">
+            {order.customer_name}
+            {order.sales_rep_name && (
+              <>
+                {" · "}
+                <span className="font-semibold text-gold-700">{order.sales_rep_name}</span>
+              </>
+            )}
+          </p>
         </div>
         <p className="font-display font-bold text-xl text-navy-900">
           <Money value={order.total_amount} />
@@ -372,6 +389,7 @@ export default function OrderDetail() {
             : `${order.paymentDue.daysRemaining} day${order.paymentDue.daysRemaining === 1 ? "" : "s"} left to complete your payment (in up to two installments).`}
         </div>
       )}
+      <div id="payment-panel">
       <PaymentPanel
         order={order}
         canPay={isBuyer}
@@ -380,6 +398,7 @@ export default function OrderDetail() {
         generatedFor={isAdmin ? "Admin copy" : isAssignedStaff ? "Sales rep copy" : "Customer copy"}
         isAdmin={isAdmin}
       />
+      </div>
 
       {canModify && !editing && (
         <div className="mt-5">
@@ -414,6 +433,19 @@ export default function OrderDetail() {
 
       <div className="bg-white rounded-card shadow-card p-5 mt-5">
         <h3 className="font-display font-bold text-navy-900 mb-3">Items</h3>
+
+        <div className="flex flex-col gap-1 text-sm mb-4 pb-4 border-b border-navy-900/10">
+          <div className="flex justify-between">
+            <span className="text-navy-900/70">Customer</span>
+            <span className="font-semibold text-navy-900">{order.customer_name}</span>
+          </div>
+          <div className="flex justify-between">
+            <span className="text-navy-900/70">{order.assigned_type === "distributor" ? "Distributor" : "Sales rep"}</span>
+            <span className="font-semibold text-navy-900">
+              {order.sales_rep_name || (order.buyerKind === "sales_rep" ? `${order.customer_name} (own order)` : "Not assigned yet")}
+            </span>
+          </div>
+        </div>
 
         {!editing ? (
           <div className="flex flex-col gap-2">

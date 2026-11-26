@@ -120,7 +120,11 @@ export default function UnhandledOrders() {
                         </span>
                       </p>
                       <p className="text-xs text-navy-900/70">
-                        {o.customer_name} · <span className="capitalize">{o.buyerKind}</span> ·{" "}
+                        {o.customer_name} · <span className="capitalize">{o.buyerKind}</span> · Rep:{" "}
+                        <span className="font-semibold text-navy-900">
+                          {o.sales_rep_name || (o.buyerKind === "sales_rep" ? "Own order" : "Unassigned")}
+                        </span>{" "}
+                        ·{" "}
                         {new Date(o.created_at).toLocaleDateString()}
                         {o.registered_under_distributor_name && (
                           <>

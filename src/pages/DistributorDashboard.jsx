@@ -25,6 +25,7 @@ import PasswordInput from "../components/PasswordInput";
 import SalesRepOrderModal from "../components/SalesRepOrderModal";
 import STATE_LGAS from "../data/nigeria-states-lgas.json";
 import Money from "../components/Money";
+import PaymentsTab from "../components/PaymentsTab";
 
 const NIGERIAN_STATES = Object.keys(STATE_LGAS);
 const CUSTOMER_TYPES = [
@@ -194,7 +195,7 @@ function DistributorSimpleDashboard({ user }) {
       <p className="text-navy-900/70 text-sm mb-6">Distributor dashboard</p>
 
       <div className="flex gap-1 border-b border-navy-900/10 mb-8 flex-wrap">
-        {["overview", "place-order", "register-sales-rep", "register-customer", "customers", "sales-reps", "payout-account"].map((t) => (
+        {["overview", "place-order", "payments", "register-sales-rep", "register-customer", "customers", "sales-reps", "payout-account"].map((t) => (
           <button
             key={t}
             onClick={() => { setTab(t); setPlaceOrderMode(null); }}
@@ -208,6 +209,8 @@ function DistributorSimpleDashboard({ user }) {
               ? "Overview"
               : t === "place-order"
               ? "Place Order"
+              : t === "payments"
+              ? "Payments"
               : t === "register-sales-rep"
               ? "Register Sales Rep"
               : t === "register-customer"
@@ -221,7 +224,9 @@ function DistributorSimpleDashboard({ user }) {
         ))}
       </div>
 
-      {tab === "customers" ? (
+      {tab === "payments" ? (
+        <PaymentsTab />
+      ) : tab === "customers" ? (
         <HierarchyCustomersTab />
       ) : tab === "sales-reps" ? (
         <HierarchySalesRepsTab />
@@ -1200,7 +1205,7 @@ function SalesRepDashboard({ user, roleLabel }) {
       <p className="text-navy-900/70 text-sm mb-6">{roleLabel} dashboard</p>
 
       <div className="flex gap-1 border-b border-navy-900/10 mb-8 flex-wrap">
-        {["route", "orders", "referral", "place-order", "register-customer", "payment-standing", "track-record", "expiring"].map((t) => (
+        {["route", "orders", "payments", "referral", "place-order", "register-customer", "payment-standing", "track-record", "expiring"].map((t) => (
           <button
             key={t}
             onClick={() => { setTab(t); setPlaceOrderMode(null); }}
@@ -1214,6 +1219,8 @@ function SalesRepDashboard({ user, roleLabel }) {
               ? `Today's Route (${route.length})`
               : t === "orders"
               ? "All Orders"
+              : t === "payments"
+              ? "Payments"
               : t === "referral"
               ? "Referral"
               : t === "place-order"
@@ -1231,6 +1238,8 @@ function SalesRepDashboard({ user, roleLabel }) {
 
       {loading ? (
         <p className="text-navy-900/70">Loading…</p>
+      ) : tab === "payments" ? (
+        <PaymentsTab />
       ) : tab === "route" ? (
         route.length === 0 ? (
           <div className="text-center py-16 text-navy-900/70 text-sm">
