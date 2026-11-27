@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { listAllOrders, assignDistributor, listDistributors } from "../../api/admin";
 import { getPaymentBand, getPaymentBandStyles } from "../../utils/paymentStatus";
 import Money from "../../components/Money";
+import OrderPeople from "../../components/OrderPeople";
 
 export default function Orders() {
   const [orders, setOrders] = useState([]);
@@ -48,17 +49,7 @@ export default function Orders() {
           <p className="text-xs text-navy-900/70">
             {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · <Money value={order.total_amount} />
             {" · "}
-            <span className="capitalize">{order.buyerKind}</span>
-            {" · Rep: "}
-            <span className="font-semibold text-navy-900">
-              {order.sales_rep_name || (order.buyerKind === "sales_rep" ? "Own order" : "Unassigned")}
-            </span>
-            {order.registered_under_distributor_name && (
-              <>
-                {" · "}
-                <span className="font-semibold text-gold-700">{order.registered_under_distributor_name}</span>
-              </>
-            )}
+            <OrderPeople order={order} />
           </p>
         </Link>
 
@@ -125,7 +116,7 @@ export default function Orders() {
 
           <div>
             <h3 className="font-display font-bold text-navy-900 mb-1">
-              Distributor Orders <span className="text-navy-900/40 font-normal">({distributorOrders.length})</span>
+              Orders under a Distributor <span className="text-navy-900/40 font-normal">({distributorOrders.length})</span>
             </h3>
             <p className="text-xs text-navy-900/50 mb-3">
               Customers and sales reps registered under a distributor — payment for these splits

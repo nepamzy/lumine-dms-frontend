@@ -1,3 +1,5 @@
+import { buyerRoleLabel } from "../utils/roleLabels";
+
 // Shows the 4-stage order lifecycle: Placed (always true) → In Production
 // (auto after 48h, regardless of payment) → On Transport (admin manual) →
 // Received (multi-party — admin + staff/distributor + buyer, each with
@@ -54,7 +56,7 @@ export default function OrderStatusStepper({ stage, buyerKind }) {
         <div className="flex flex-wrap gap-3 text-xs">
           <ReceivedBox label="Admin" done={stage.received.admin} />
           {buyerKind === "customer" && <ReceivedBox label="Sales Rep" done={stage.received.staff} />}
-          <ReceivedBox label={buyerKind === "distributor" ? "Distributor" : "Customer"} done={stage.received.buyer} />
+          <ReceivedBox label={buyerRoleLabel(buyerKind)} done={stage.received.buyer} />
         </div>
       </div>
     </div>

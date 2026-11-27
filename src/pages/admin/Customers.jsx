@@ -97,7 +97,7 @@ export default function Customers() {
                 </p>
                 {c.referred_by_distributor_id && (
                   <p className="text-[11px] text-navy-900/40 mt-0.5">
-                    Originally referred by a distributor
+                    Originally referred by a sales rep or distributor
                   </p>
                 )}
               </div>

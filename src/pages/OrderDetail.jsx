@@ -7,6 +7,7 @@ import { quarterPackUnits, packLabelFor } from "../utils/packSizes";
 import OrderStatusStepper from "../components/OrderStatusStepper";
 import PaymentPanel from "../components/PaymentPanel";
 import Money from "../components/Money";
+import { buyerRoleLabel, isPersonalOrder, assignedLabel } from "../utils/roleLabels";
 
 export default function OrderDetail() {
   const { id } = useParams();
@@ -292,11 +293,15 @@ export default function OrderDetail() {
           </p>
           <p className="text-navy-900/70 text-sm">
             {order.customer_name}
-            {order.sales_rep_name && (
-              <>
-                {" · "}
-                <span className="font-semibold text-gold-700">{order.sales_rep_name}</span>
-              </>
+            {" · "}
+            {isPersonalOrder(order) ? (
+              <span className="font-semibold text-gold-700">{buyerRoleLabel(order.buyerKind)}</span>
+            ) : (
+              order.sales_rep_name && (
+                <>
+                  {assignedLabel(order)}: <span className="font-semibold text-gold-700">{order.sales_rep_name}</span>
+                </>
+              )
             )}
           </p>
         </div>
@@ -351,7 +356,7 @@ export default function OrderDetail() {
               onClick={() => runAction(() => confirmReceived(order.id, "buyer"))}
               className="bg-navy-800/80 text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50"
             >
-              Confirm Received (on behalf of {order.buyerKind === "distributor" ? "Distributor" : "Customer"})
+              Confirm Received (on behalf of {buyerRoleLabel(order.buyerKind)})
             </button>
           )}
           <button
@@ -448,15 +453,15 @@ export default function OrderDetail() {
 
         <div className="flex flex-col gap-1 text-sm mb-4 pb-4 border-b border-navy-900/10">
           <div className="flex justify-between">
-            <span className="text-navy-900/70">Customer</span>
+            <span className="text-navy-900/70">{buyerRoleLabel(order.buyerKind)}</span>
             <span className="font-semibold text-navy-900">{order.customer_name}</span>
           </div>
-          <div className="flex justify-between">
-            <span className="text-navy-900/70">{order.assigned_type === "distributor" ? "Distributor" : "Sales rep"}</span>
-            <span className="font-semibold text-navy-900">
-              {order.sales_rep_name || (order.buyerKind === "sales_rep" ? `${order.customer_name} (own order)` : "Not assigned yet")}
-            </span>
-          </div>
+          {!isPersonalOrder(order) && (
+            <div className="flex justify-between">
+              <span className="text-navy-900/70">{assignedLabel(order)}</span>
+              <span className="font-semibold text-navy-900">{order.sales_rep_name || "Not assigned yet"}</span>
+            </div>
+          )}
         </div>
 
         {!editing ? (
