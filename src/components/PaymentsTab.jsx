@@ -82,7 +82,10 @@ export default function PaymentsTab() {
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <Link to={`/orders/${o.id}`}>
                     <p className="font-semibold text-navy-900">{o.order_number}</p>
-                    <p className="text-xs text-navy-900/70">{new Date(o.created_at).toLocaleDateString()}</p>
+                    <p className="text-xs text-navy-900/70">
+                      {new Date(o.created_at).toLocaleDateString()}
+                      {o.sales_rep_name && ` · Sales rep: ${o.sales_rep_name}`}
+                    </p>
                   </Link>
                   <span className={`text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full whitespace-nowrap ${styles.bg} ${styles.text}`}>
                     {done ? "Paid in full" : o.paid <= 0 ? "Not paid" : `${o.paymentPercent.toFixed(0)}% paid`}

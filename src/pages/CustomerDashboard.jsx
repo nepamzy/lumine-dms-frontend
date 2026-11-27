@@ -65,6 +65,7 @@ export default function CustomerDashboard() {
                     <p className="font-semibold text-navy-900">{order.order_number}</p>
                     <p className="text-xs text-navy-900/70">
                       {new Date(order.created_at).toLocaleDateString()}
+                      {order.sales_rep_name && ` · Sales rep: ${order.sales_rep_name}`}
                     </p>
                   </div>
                   <div className="text-right">

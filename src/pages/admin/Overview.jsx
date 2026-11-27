@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { salesReport, inventoryReport, repRevenueBreakdown, userTotals, monthlyRevenue } from "../../api/admin";
+import { salesReport, inventoryReport, repRevenueBreakdown, userTotals, monthlyRevenue, listAllOrders } from "../../api/admin";
 import RepRevenueDrilldown from "../../components/RepRevenueDrilldown";
 import { usePrivacy, useMoney } from "../../context/PrivacyContext";
 
@@ -192,10 +192,23 @@ export default function Overview() {
   const [repRows, setRepRows] = useState(null);
   const [userCounts, setUserCounts] = useState(null);
   const [revenueByMonth, setRevenueByMonth] = useState(null);
+  const [outstanding, setOutstanding] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
   useEffect(() => {
+    // Money still owed on live orders (not cancelled, not fully paid). Loaded
+    // separately so a failure here can never blank the rest of the Overview.
+    listAllOrders()
+      .then((orders) =>
+        setOutstanding(
+          orders
+            .filter((o) => o.status !== "cancelled")
+            .reduce((sum, o) => sum + Math.max(0, Number(o.total_amount || 0) - Number(o.paid_amount || 0)), 0)
+        )
+      )
+      .catch(() => setOutstanding(null));
+
     Promise.all([salesReport(), inventoryReport(), repRevenueBreakdown(), userTotals(), monthlyRevenue()])
       .then(([s, i, r, u, m]) => {
         setSales(s);
@@ -235,12 +248,17 @@ export default function Overview() {
   return (
     <div>
       {/* Top-line totals — the two numbers that matter most */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-4">
+      <div className="grid grid-cols-2 md:grid-cols-5 gap-4 mb-4">
         <StatCard label="Total Orders" value={sales.summary.order_count} />
         <StatCard
           label="Total Revenue"
           value={money(sales.summary.total_revenue)}
           accent="text-green-700"
+        />
+        <StatCard
+          label="Outstanding Payments"
+          value={outstanding === null ? "—" : money(outstanding)}
+          accent={outstanding > 0 ? "text-status-danger" : "text-navy-900"}
         />
         <StatCard
           label="Expiring Soon"

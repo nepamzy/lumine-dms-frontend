@@ -362,7 +362,7 @@ export default function ActivityHistoryModal({ type, data, loading, onClose }) {
                         <p className="font-semibold text-navy-900 text-sm">{o.order_number}</p>
                         <p className="text-xs text-navy-900/45">
                           {new Date(o.created_at).toLocaleDateString()} ·{" "}
-                          {isDistributor ? o.customer_business_name || o.customer_full_name : o.distributor_business_name}
+                          {isDistributor ? o.customer_business_name || o.customer_full_name : `Sales rep: ${o.distributor_business_name || o.distributor_full_name || "Unassigned"}`}
                         </p>
                       </div>
                       <div className="flex flex-col items-end gap-1">
