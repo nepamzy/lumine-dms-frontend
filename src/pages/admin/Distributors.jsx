@@ -1,11 +1,12 @@
 import { useEffect, useState } from "react";
 import { listDistributors, approveDistributor, rejectDistributor, listTerritories, getDistributorHistory } from "../../api/admin";
 import ActivityHistoryModal from "../../components/ActivityHistoryModal";
+import { useUrlState } from "../../hooks/useUrlState";
 
 export default function Distributors() {
   const [distributors, setDistributors] = useState([]);
   const [territories, setTerritories] = useState([]);
-  const [filter, setFilter] = useState("pending");
+  const [filter, setFilter] = useUrlState("dfilter", "pending");
   const [loading, setLoading] = useState(true);
   const [historyFor, setHistoryFor] = useState(null);
   const [historyData, setHistoryData] = useState(null);

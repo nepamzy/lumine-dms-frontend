@@ -9,6 +9,7 @@ import ExpiringProductBatchesList from "../components/ExpiringProductBatchesList
 import Trash from "./admin/Trash";
 import TargetOverview from "./admin/TargetOverview";
 import SalesMonitor from "./admin/SalesMonitor";
+import { useUrlState } from "../hooks/useUrlState";
 
 const AdminMap = lazy(() => import("./admin/AdminMap"));
 
@@ -44,7 +45,7 @@ const TABS = [
 ];
 
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useState("overview");
+  const [activeTab, setActiveTab] = useUrlState("tab", "overview", TABS.map((t) => t.key));
   const ActiveComponent = TABS.find((t) => t.key === activeTab).Component;
 
   return (

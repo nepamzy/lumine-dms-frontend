@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { listAllOrders } from "../../api/admin";
 import { getPaymentBand, getPaymentBandStyles } from "../../utils/paymentStatus";
 import Money from "../../components/Money";
+import { useUrlState } from "../../hooks/useUrlState";
 
 const FILTERS = [
   { key: "all", label: "All" },
@@ -20,7 +21,7 @@ function daysSince(date) {
 export default function UnhandledOrders() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState("all");
+  const [filter, setFilter] = useUrlState("ufilter", "all");
   const [query, setQuery] = useState("");
 
   useEffect(() => {

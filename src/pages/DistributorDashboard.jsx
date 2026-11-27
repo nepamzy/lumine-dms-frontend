@@ -26,6 +26,7 @@ import SalesRepOrderModal from "../components/SalesRepOrderModal";
 import STATE_LGAS from "../data/nigeria-states-lgas.json";
 import Money from "../components/Money";
 import PaymentsTab from "../components/PaymentsTab";
+import { useUrlState } from "../hooks/useUrlState";
 
 const NIGERIAN_STATES = Object.keys(STATE_LGAS);
 const CUSTOMER_TYPES = [
@@ -159,7 +160,7 @@ export default function DistributorDashboard() {
 // distributors, and — new — can directly onboard their own sales reps and
 // customers, mirroring what a sales rep could already do for customers.
 function DistributorSimpleDashboard({ user }) {
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useUrlState("tab", "overview");
   const [referral, setReferral] = useState(null);
   const [orders, setOrders] = useState([]);
   const [myCustomers, setMyCustomers] = useState([]);
@@ -1164,7 +1165,7 @@ function RegisterCustomerForRep({ onRegistered }) {
 }
 
 function SalesRepDashboard({ user, roleLabel }) {
-  const [tab, setTab] = useState("route");
+  const [tab, setTab] = useUrlState("tab", "route");
   const [placeOrderMode, setPlaceOrderMode] = useState(null); // null | "customer" | "self"
   const [route, setRoute] = useState([]);
   const [orders, setOrders] = useState([]);

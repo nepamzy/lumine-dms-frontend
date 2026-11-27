@@ -5,9 +5,10 @@ import { getOrderListBadge } from "../utils/paymentStatus";
 import ExpiringBatchesList from "../components/ExpiringBatchesList";
 import Money from "../components/Money";
 import PaymentsTab from "../components/PaymentsTab";
+import { useUrlState } from "../hooks/useUrlState";
 
 export default function CustomerDashboard() {
-  const [tab, setTab] = useState("orders");
+  const [tab, setTab] = useUrlState("tab", "orders", ["orders", "payments", "expiring"]);
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
 

@@ -2,9 +2,10 @@ import { useEffect, useState } from "react";
 import { listTrash, restoreUser, listDeletedOrders, restoreOrder } from "../../api/admin";
 import { getPaymentBand, getPaymentBandStyles } from "../../utils/paymentStatus";
 import Money from "../../components/Money";
+import { useUrlState } from "../../hooks/useUrlState";
 
 export default function Trash() {
-  const [tab, setTab] = useState("users");
+  const [tab, setTab] = useUrlState("trash", "users");
 
   return (
     <div>

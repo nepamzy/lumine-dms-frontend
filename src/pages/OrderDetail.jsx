@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useSearchParams, useNavigate, Link } from "react-router-dom";
+import { useParams, useSearchParams, useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { getOrder, confirmTransport, confirmReceived, verifyPayment, cancelOrder, editOrderItems, recordOrderShortfall } from "../api/orders";
 import { deleteOrder } from "../api/admin";
@@ -13,6 +13,7 @@ export default function OrderDetail() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  const location = useLocation();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -268,9 +269,20 @@ export default function OrderDetail() {
 
   return (
     <div className="max-w-2xl mx-auto px-6 py-12">
-      <Link to={ordersBackPath} className="text-sm text-navy-800 font-semibold mb-4 inline-block">
+      <button
+        type="button"
+        onClick={() => {
+          // Came here from a dashboard tab → go back to that exact tab.
+          // Opened directly, or returning from Paystack (where "back" would
+          // land on the payment page) → fall back to the dashboard.
+          const cameFromApp = location.key !== "default" && !searchParams.get("paystack_ref");
+          if (cameFromApp) navigate(-1);
+          else navigate(ordersBackPath);
+        }}
+        className="text-sm text-navy-800 font-semibold mb-4 inline-block"
+      >
         ← Back to orders
-      </Link>
+      </button>
 
       <div className="flex items-start justify-between mb-6">
         <div>
