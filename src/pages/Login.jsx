@@ -3,6 +3,7 @@ import { useNavigate, Link } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import Seo from "../components/Seo";
 import PasswordInput from "../components/PasswordInput";
+import { apiErrorMessage } from "../utils/apiError";
 
 export default function Login() {
   const [email, setEmail] = useState("");
@@ -21,7 +22,7 @@ export default function Login() {
       const dest = user.role === "admin" ? "/admin" : user.role === "distributor" ? "/distributor" : "/catalog";
       navigate(dest);
     } catch (err) {
-      setError(err.response?.data?.message || "Couldn't sign you in. Check your details and try again.");
+      setError(apiErrorMessage(err, "Couldn't sign you in. Check your details and try again."));
     } finally {
       setSubmitting(false);
     }
