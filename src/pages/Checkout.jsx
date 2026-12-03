@@ -106,7 +106,7 @@ export default function Checkout() {
         <div className="bg-gold-500/15 text-gold-700 rounded-md px-4 py-3 mb-6 text-sm font-semibold">
           {forCustomer.kind === "distributor"
             ? `Placing a restock order for ${forCustomer.name}. They'll handle payment from their own order page — or you can log it manually as admin.`
-            : `Placing this order on behalf of ${forCustomer.name}. They'll handle payment from their own order page.`}
+            : `Placing this order on behalf of ${forCustomer.name}. Payment can be made from the order page afterwards (by them, or by you if they don't have a login).`}
         </div>
       )}
       {isSalesRepSelfOrder && (

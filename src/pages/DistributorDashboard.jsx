@@ -242,7 +242,7 @@ function DistributorSimpleDashboard({ user }) {
             >
               <p className="font-display font-bold text-navy-900 mb-1">Order for a Customer</p>
               <p className="text-xs text-navy-900/70">
-                Pick from your customers who have their own account, and order on their behalf.
+                Pick any customer in your book — ones who signed up themselves and ones you registered for them — and order on their behalf.
               </p>
             </button>
             <button
@@ -1124,10 +1124,10 @@ function RegisterCustomerForRep({ onRegistered }) {
   return (
     <form onSubmit={handleSubmit} className="bg-white rounded-card shadow-card p-6 flex flex-col gap-4 max-w-lg">
       <p className="text-sm text-navy-900/70">
-        For customers who don't have an Android phone (or can't sign up themselves) — this just
-        saves their details to your customer book. They won't get a login of their own; when
-        they're ready to buy, place it as your own order (Place Order → Self) and pay for it
-        yourself.
+        For customers who don't have an Android phone (or can't sign up themselves) — fill in the
+        same details they would. They'll be saved to your customer book and show up when you
+        place an order for a customer. They won't get a login of their own, so you place the
+        order and pay for it on their behalf.
       </p>
       <input required placeholder="Full name" value={form.fullName} onChange={update("fullName")} className="input" />
       <input type="email" placeholder="Email (optional)" value={form.email} onChange={update("email")} className="input" />
@@ -1312,7 +1312,7 @@ function SalesRepDashboard({ user, roleLabel }) {
             >
               <p className="font-display font-bold text-navy-900 mb-1">Order for a Customer</p>
               <p className="text-xs text-navy-900/70">
-                Pick from your customers who have their own account, and order on their behalf.
+                Pick any customer in your book — ones who signed up themselves and ones you registered for them — and order on their behalf.
               </p>
             </button>
             <button
