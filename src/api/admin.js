@@ -181,6 +181,11 @@ export async function reassignSalesRep(salesRepDistributorId, newDistributorId) 
   return data.data;
 }
 
+export async function getRepOrdersByMonth(distributorId) {
+  const { data } = await api.get(`/admin/distributors/${distributorId}/orders-by-month`);
+  return data.data;
+}
+
 export async function listAllSalesReps() {
   const { data } = await api.get(`/admin/distributors/sales-reps/all`);
   return data.data;

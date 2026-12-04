@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { listAllSalesReps, auditHierarchyLinks, reassignSalesRep, listDistributors } from "../../api/admin";
+import { listAllSalesReps, auditHierarchyLinks, reassignSalesRep, listDistributors, getRepOrdersByMonth } from "../../api/admin";
 import Money from "../../components/Money";
 
 // Cross-distributor monitoring for admin — every sales rep on the
@@ -10,6 +10,54 @@ import Money from "../../components/Money";
 // deliberately separate from each distributor's own "Sales Reps" tab in
 // the Distributors list, which only shows one distributor's reps at a
 // time.
+const monthLabel = (ym) => {
+  const [y, m] = ym.split("-").map(Number);
+  return new Date(y, m - 1, 1).toLocaleDateString("en-NG", { month: "long", year: "numeric" });
+};
+const fmtDate = (d) => (d ? new Date(d).toLocaleDateString("en-NG", { day: "numeric", month: "short" }) : "");
+
+function RepOrders({ repId }) {
+  const [data, setData] = useState(null);
+  const [err, setErr] = useState(null);
+  useEffect(() => {
+    getRepOrdersByMonth(repId).then(setData).catch(() => setErr("Couldn't load this rep's orders."));
+  }, [repId]);
+  if (err) return <p className="text-status-danger text-xs mt-3">{err}</p>;
+  if (!data) return <p className="text-navy-900/60 text-xs mt-3">Loading orders…</p>;
+  if (data.months.length === 0) return <p className="text-navy-900/60 text-xs mt-3">No orders linked to this rep yet.</p>;
+  return (
+    <div className="mt-3 flex flex-col gap-4">
+      {data.months.map((m) => (
+        <div key={m.month}>
+          <div className="flex items-baseline justify-between gap-2 border-b border-navy-900/10 pb-1 mb-1">
+            <p className="font-semibold text-navy-900 text-sm">{monthLabel(m.month)}</p>
+            <p className="text-[11px] text-navy-900/60">
+              {m.totalOrders} order{m.totalOrders === 1 ? "" : "s"} · {m.paidInFullOrders} paid in full · {m.packs} packs · <Money value={m.paidValue} /> paid of <Money value={m.orderedValue} />
+            </p>
+          </div>
+          {m.orders.map((o) => (
+            <div key={o.id} className="flex items-center justify-between gap-2 py-1 text-xs">
+              <div className="min-w-0">
+                <p className="text-navy-900 truncate">
+                  {o.customer_business_name || o.customer_name}
+                  {o.is_own_order && <span className="ml-1 text-[10px] bg-navy-900/10 rounded px-1">own order</span>}
+                </p>
+                <p className="text-navy-900/45">{o.order_number} · placed {fmtDate(o.created_at)}</p>
+              </div>
+              <div className="text-right whitespace-nowrap">
+                <p className="text-navy-900 font-semibold"><Money value={o.total_amount} /></p>
+                <p className={o.paid_in_full ? "text-green-700" : "text-status-danger"}>
+                  {o.paid_in_full ? `Paid in full ${fmtDate(o.paid_in_full_at)}` : `${Math.round(o.payment_percent)}% paid`}
+                </p>
+              </div>
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function SalesMonitor() {
   const [reps, setReps] = useState(null);
   const [distributors, setDistributors] = useState([]);
@@ -18,6 +66,7 @@ export default function SalesMonitor() {
   const [sortBy, setSortBy] = useState("revenue"); // "revenue" | "customers" | "name"
   const [error, setError] = useState(null);
   const [reassigning, setReassigning] = useState(null); // rep id currently mid-action
+  const [openRep, setOpenRep] = useState(null); // rep id whose orders are expanded
 
   const refresh = () => {
     listAllSalesReps().then(setReps).catch(() => setError("Couldn't load sales reps."));
@@ -110,8 +159,8 @@ export default function SalesMonitor() {
         <div className="flex flex-col gap-2">
           {sorted.map((r) => (
             <div key={r.id} className="border border-navy-900/10 rounded-md p-3 flex items-center justify-between gap-3 flex-wrap">
-              <div>
-                <p className="font-semibold text-navy-900 text-sm">{r.business_name || r.full_name}</p>
+              <div className="cursor-pointer" onClick={() => setOpenRep(openRep === r.id ? null : r.id)}>
+                <p className="font-semibold text-navy-900 text-sm">{r.business_name || r.full_name} <span className="text-navy-900/40 text-xs">{openRep === r.id ? "▲ hide orders" : "▼ orders"}</span></p>
                 <p className="text-xs text-navy-900/45">
                   {r.full_name} · {r.email} · under {r.parent_distributor_name || "no distributor (independent)"}
                 </p>
@@ -135,6 +184,7 @@ export default function SalesMonitor() {
                   {reassigning === r.id ? "Moving…" : "Move"}
                 </button>
               </div>
+              {openRep === r.id && <div className="w-full"><RepOrders repId={r.id} /></div>}
             </div>
           ))}
         </div>
