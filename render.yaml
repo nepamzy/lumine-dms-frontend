@@ -1,0 +1,15 @@
+services:
+  - type: web
+    runtime: static
+    name: lumine-web
+    repo: https://github.com/nepamzy/lumine-dms-frontend
+    branch: main
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    envVars:
+      - key: VITE_API_URL
+        value: https://lumine-dms-backend.onrender.com/api
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
