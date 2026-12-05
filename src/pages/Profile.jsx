@@ -2,6 +2,7 @@ import { useState, useId, cloneElement } from "react";
 import { useAuth } from "../context/AuthContext";
 import { updateProfile, changePassword } from "../api/auth";
 import PasswordInput from "../components/PasswordInput";
+import OwnerRevenueSharePanel from "../components/OwnerRevenueSharePanel";
 
 const NIGERIAN_STATES = [
   "Lagos", "Kaduna", "Abuja", "Rivers", "Oyo", "Kano", "Ogun", "Enugu", "Delta", "Other",
@@ -104,6 +105,8 @@ export default function Profile() {
           {savingInfo ? "Saving…" : "Save Changes"}
         </button>
       </form>
+
+      {user.is_owner && <OwnerRevenueSharePanel />}
 
       <form onSubmit={handlePasswordSubmit} className="flex flex-col gap-4">
         <h2 className="font-display font-bold text-navy-900">Change Password</h2>
