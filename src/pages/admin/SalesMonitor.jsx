@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import useAutoRefresh from "../../hooks/useAutoRefresh";
 import { listAllSalesReps, auditHierarchyLinks, reassignSalesRep, listDistributors, getRepOrdersByMonth } from "../../api/admin";
 import Money from "../../components/Money";
 
@@ -68,13 +69,14 @@ export default function SalesMonitor() {
   const [reassigning, setReassigning] = useState(null); // rep id currently mid-action
   const [openRep, setOpenRep] = useState(null); // rep id whose orders are expanded
 
-  const refresh = () => {
-    listAllSalesReps().then(setReps).catch(() => setError("Couldn't load sales reps."));
+  const refresh = (silent = false) => {
+    listAllSalesReps().then(setReps).catch(() => { if (silent !== true) setError("Couldn't load sales reps."); });
     auditHierarchyLinks().then(setAudit).catch(() => {});
     listDistributors("approved", "distributor").then(setDistributors).catch(() => {});
   };
 
-  useEffect(refresh, []);
+  useEffect(() => { refresh(); }, []);
+  useAutoRefresh(() => refresh(true), 60000); // live update every minute
 
   if (error) return <p className="text-status-danger text-sm">{error}</p>;
   if (reps === null) return <p className="text-navy-900/70 text-sm">Loading…</p>;

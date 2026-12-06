@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import useAutoRefresh from "../../hooks/useAutoRefresh";
 import { Link } from "react-router-dom";
 import { listDistributors, listRepCycles, getTargetOverviewForRep } from "../../api/admin";
 import Money from "../../components/Money";
@@ -122,6 +123,12 @@ export default function TargetOverview() {
       .catch((err) => setCycleError(err.response?.data?.message || "Couldn't load this cycle's data — please try again."))
       .finally(() => setCycleLoading(false));
   }, [selectedRep, selectedCycleIndex]);
+
+  // Quiet live update of the open cycle (no spinner, keeps the current view on errors).
+  useAutoRefresh(() => {
+    if (!selectedRep || selectedCycleIndex == null) return;
+    getTargetOverviewForRep(selectedRep.id, selectedCycleIndex).then(setCycleData).catch(() => {});
+  }, 60000);
 
   const visibleReps = useMemo(() => {
     if (!reps) return [];
