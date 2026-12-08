@@ -195,3 +195,17 @@ export async function auditHierarchyLinks() {
   const { data } = await api.get(`/admin/distributors/hierarchy/audit`);
   return data.data;
 }
+
+// Manual bank transfers waiting for an admin decision.
+export async function listPendingTransfers() {
+  const { data } = await api.get("/payments/transfers/pending");
+  return data.data;
+}
+export async function approveTransfer(id, { amount, note } = {}) {
+  const { data } = await api.post(`/payments/transfers/${id}/approve`, { amount, note });
+  return data.data;
+}
+export async function rejectTransfer(id, note) {
+  const { data } = await api.post(`/payments/transfers/${id}/reject`, { note });
+  return data.data;
+}

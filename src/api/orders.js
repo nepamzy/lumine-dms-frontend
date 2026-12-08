@@ -87,3 +87,16 @@ export async function verifyPayment(reference) {
   const { data } = await api.get(`/payments/verify/${reference}`);
   return { order: data.data, paymentStatus: data.paymentStatus, flagged: data.flagged };
 }
+
+// Manual bank-transfer mode (Paystack cut off). transfer-info says whether
+// the mode is on and what the company account is.
+export async function getTransferInfo() {
+  const { data } = await api.get("/payments/transfer-info");
+  return data.data; // { manualMode, bank: { accountNumber, accountName, bankName } }
+}
+
+// Buyer pressed "I've paid" — flags the transfer for admin review.
+export async function submitTransfer(paymentId) {
+  const { data } = await api.post(`/payments/transfers/${paymentId}/submit`);
+  return data.data;
+}
