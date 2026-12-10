@@ -9,7 +9,6 @@ import ExpiringProductBatchesList from "../components/ExpiringProductBatchesList
 import Trash from "./admin/Trash";
 import TargetOverview from "./admin/TargetOverview";
 import SalesMonitor from "./admin/SalesMonitor";
-import Transfers from "./admin/Transfers";
 import { useUrlState } from "../hooks/useUrlState";
 
 const AdminMap = lazy(() => import("./admin/AdminMap"));
@@ -18,7 +17,6 @@ const TABS = [
   { key: "overview", label: "Overview", Component: Overview },
   { key: "products", label: "Products", Component: Products },
   { key: "orders", label: "Orders", Component: Orders },
-  { key: "transfers", label: "Transfers", Component: Transfers },
   { key: "unhandled", label: "Unhandled Orders", Component: UnhandledOrders },
   {
     key: "distributors",

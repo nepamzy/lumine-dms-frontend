@@ -1,8 +1,6 @@
-import { useEffect, useState } from "react";
-import { useAuth } from "../context/AuthContext";
-import TransferDetails from "./TransferDetails";
+import { useState } from "react";
 import { getPaymentBand, getPaymentBandStyles } from "../utils/paymentStatus";
-import { initializePayment, logPayment, verifyPayment, getTransferInfo } from "../api/orders";
+import { initializePayment, logPayment, verifyPayment } from "../api/orders";
 import { downloadPaymentReceipt, downloadOrderReceipt } from "../utils/receipt";
 import { grossUpForPaystackFee } from "../utils/paystackFee";
 import Money from "./Money";
@@ -12,14 +10,6 @@ const STATUS_LABELS = {
   successful: "Confirmed",
   failed: "Failed",
 };
-// Manual bank transfers have their own wording for each stage.
-function statusLabel(p) {
-  if (p.payment_method === "manual_transfer") {
-    if (p.status === "pending") return p.submitted_at ? "Under admin review" : "Awaiting your transfer";
-    if (p.status === "failed") return "Not confirmed";
-  }
-  return STATUS_LABELS[p.status];
-}
 const STATUS_STYLES = {
   pending: "text-gold-700",
   successful: "text-green-700",
@@ -32,18 +22,7 @@ const STATUS_STYLES = {
 // ever marks itself "paid" on its own; every successful row was confirmed
 // directly with Paystack.
 export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = false, generatedFor = "Customer copy", isAdmin = false }) {
-  const { user } = useAuth();
   const [amount, setAmount] = useState("");
-
-  // Manual bank-transfer mode (Paystack cut off): the server says whether it
-  // is on, plus the company account to pay into.
-  const [transferInfo, setTransferInfo] = useState(null);
-  const [freshTransfer, setFreshTransfer] = useState(null); // just opened this session
-  const [editingAmount, setEditingAmount] = useState(false);
-  useEffect(() => {
-    getTransferInfo().then(setTransferInfo).catch(() => setTransferInfo({ manualMode: false }));
-  }, []);
-  const transferMode = !!transferInfo?.manualMode;
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
@@ -89,26 +68,6 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
   const estimatedCharge = enteredAmount > 0 ? grossUpForPaystackFee(enteredAmount) : 0;
   const estimatedFee = estimatedCharge - enteredAmount;
 
-  // A transfer the buyer opened earlier but hasn't pressed "I've paid" on
-  // yet — rebuilt from the order's payment rows so it survives a refresh.
-  const openRow = order.payment.payments.find(
-    (p) => p.payment_method === "manual_transfer" && p.status === "pending" && !p.submitted_at
-  );
-  const roleLabel =
-    user?.role === "customer" ? "Customer" : user?.distributor_type === "distributor" ? "Distributor" : "Sales Rep";
-  const openTransfer =
-    freshTransfer ||
-    (openRow
-      ? {
-          paymentId: openRow.id,
-          reference: openRow.transfer_reference,
-          amount: Number(openRow.amount),
-          submittedAt: null,
-          name: user?.full_name,
-          role: roleLabel,
-        }
-      : null);
-
   const handlePay = async (e) => {
     e.preventDefault();
     setError(null);
@@ -119,15 +78,8 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
     }
     setSubmitting(true);
     try {
-      const result = await initializePayment(order.id, value);
-      if (result.manual) {
-        setFreshTransfer(result.transfer);
-        setEditingAmount(false);
-        setSubmitting(false);
-        await onUpdated?.();
-        return;
-      }
-      window.location.href = result.authorizationUrl; // full redirect to Paystack's hosted checkout
+      const { authorizationUrl } = await initializePayment(order.id, value);
+      window.location.href = authorizationUrl; // full redirect to Paystack's hosted checkout
     } catch (err) {
       setError(err.response?.data?.message || "Couldn't start payment");
       setSubmitting(false);
@@ -230,8 +182,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
                   <span>
                     {new Date(p.recorded_at).toLocaleDateString()} — {p.recorded_by_name}
                     {" · "}
-                    <span className={`font-semibold ${STATUS_STYLES[p.status]}`}>{statusLabel(p)}</span>
-                    {p.transfer_reference && <span className="text-navy-900/50"> · {p.transfer_reference}</span>}
+                    <span className={`font-semibold ${STATUS_STYLES[p.status]}`}>{STATUS_LABELS[p.status]}</span>
                   </span>
                   <span className="flex items-center gap-2">
                     <span className="font-semibold text-navy-900"><Money value={p.amount} /></span>
@@ -243,7 +194,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
                         Receipt
                       </button>
                     )}
-                    {!transferMode && (p.status === "failed" || p.status === "pending") && p.paystack_reference && (
+                    {(p.status === "failed" || p.status === "pending") && p.paystack_reference && (
                       <button
                         onClick={() => handleRecheck(p)}
                         disabled={rechecking === p.id}
@@ -305,23 +256,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
         </form>
       )}
 
-      {canPay && transferInfo && percent < 100 && transferMode && openTransfer && !editingAmount && (
-        <TransferDetails
-          bank={transferInfo.bank}
-          transfer={openTransfer}
-          onChangeAmount={() => {
-            setFreshTransfer(null);
-            setAmount(String(openTransfer.amount));
-            setEditingAmount(true);
-          }}
-          onSubmitted={async () => {
-            setFreshTransfer((t) => (t ? { ...t, submittedAt: new Date().toISOString() } : t));
-            await onUpdated?.();
-          }}
-        />
-      )}
-
-      {canPay && transferInfo && percent < 100 && (!transferMode || !openTransfer || editingAmount) && (
+      {canPay && percent < 100 && (
         <form onSubmit={handlePay} className="flex flex-col gap-2 pt-3 border-t border-navy-900/10">
           {showFirstPaymentHint && (
             <p className="text-xs text-navy-900/70">
@@ -338,7 +273,7 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
             className="input text-sm"
           />
 
-          {!transferMode && enteredAmount > 0 && (
+          {enteredAmount > 0 && (
             isSplitPayment ? (
               <div className="bg-navy-900/[0.03] rounded-md px-3 py-2.5 text-xs text-navy-900/80 flex flex-col gap-1">
                 <div className="flex justify-between">
@@ -372,12 +307,10 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
             disabled={submitting}
             className="bg-gold-500 text-navy-900 font-bold text-sm py-2.5 rounded-md hover:bg-gold-700 transition-colors disabled:opacity-50"
           >
-            {submitting ? "Starting payment…" : transferMode ? "Pay by bank transfer" : "Pay with Paystack"}
+            {submitting ? "Starting payment…" : "Pay with Paystack"}
           </button>
           <p className="text-[11px] text-navy-900/40 text-center">
-            {transferMode
-              ? "You'll get our bank details to transfer to. Payment only counts once the admin confirms it."
-              : "You'll be redirected to Paystack's secure checkout. Payment only counts once confirmed."}
+            You'll be redirected to Paystack's secure checkout. Payment only counts once confirmed.
           </p>
         </form>
       )}
