@@ -8,7 +8,7 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
-        value: https://lumine-dms-backend.onrender.com/api
+        value: /api
     routes:
       # Pass API calls through the site's own address, for networks that block
       # the separate backend hostname.
