@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { getProductVariants } from "../api/products";
 import { resolveUnitPrice } from "../context/CartContext";
 import { quarterPackUnits, packLabelFor } from "../utils/packSizes";
@@ -60,6 +61,8 @@ export default function ProductCard({ product, onAdd }) {
   }, [product.id]);
 
   const activeVariant = variants.find((v) => v.size === selectedSize);
+  // Admin can switch a size off; undefined (older data) counts as available.
+  const sizeUnavailable = !!activeVariant && activeVariant.is_available === false;
   const unitsPerQuarterPack = quarterPackUnits(selectedSize);
   const quantity = quarterPackCount * unitsPerQuarterPack;
   const basePrice = activeVariant ? Number(activeVariant.packPrice) / (unitsPerQuarterPack * 4) : 0;
@@ -76,7 +79,7 @@ export default function ProductCard({ product, onAdd }) {
   const packLabel = packLabelFor(quantity, selectedSize);
 
   const handleAdd = () => {
-    if (!activeVariant) return;
+    if (!activeVariant || sizeUnavailable) return;
     onAdd(activeVariant, product.name, quantity);
   };
 
@@ -140,10 +143,22 @@ export default function ProductCard({ product, onAdd }) {
                 }`}
               >
                 {v.size}
+                {v.is_available === false && <span className="ml-1 text-[9px] font-bold text-status-danger">OFF</span>}
               </button>
             ))}
           </div>
 
+          {sizeUnavailable && (
+            <div className="mt-auto rounded-md bg-status-danger/10 border border-status-danger/20 p-3 text-xs text-navy-900">
+              <p className="font-bold text-status-danger mb-1">Not available</p>
+              <p>
+                The {selectedSize} size isn't available right now.{" "}
+                <Link to="/contact" className="underline font-semibold">Get in touch with the team</Link> to know when it will be.
+              </p>
+            </div>
+          )}
+
+          {!sizeUnavailable && (<>
           {/* Quarter-pack quantity stepper — orders are placed in
               quarter-pack increments, never single bottles */}
           <div className="flex items-center gap-2 mb-1">
@@ -186,6 +201,7 @@ export default function ProductCard({ product, onAdd }) {
               Add to order
             </button>
           </div>
+          </>)}
         </>
       )}
     </div>

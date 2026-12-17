@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { listProducts, getProduct } from "../../api/products";
-import { createProduct, addBatch, updateProduct, deleteProduct, updateBatchQuantity, deleteBatch } from "../../api/admin";
+import { listProducts, getProduct, getProductVariants } from "../../api/products";
+import { createProduct, addBatch, setVariantAvailability, updateProduct, deleteProduct, updateBatchQuantity, deleteBatch } from "../../api/admin";
 
 export default function Products() {
   const [products, setProducts] = useState([]);
@@ -9,6 +9,7 @@ export default function Products() {
   const [batchTarget, setBatchTarget] = useState(null);
   const [manageTarget, setManageTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
+  const [sizesTarget, setSizesTarget] = useState(null);
   const [togglingId, setTogglingId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -88,6 +89,12 @@ export default function Products() {
                       Edit
                     </button>
                     <button
+                      onClick={() => setSizesTarget(p)}
+                      className="text-navy-800 font-semibold text-xs underline mr-3"
+                    >
+                      Sizes
+                    </button>
+                    <button
                       onClick={() => setBatchTarget(p)}
                       className="text-navy-800 font-semibold text-xs underline mr-3"
                     >
@@ -127,6 +134,9 @@ export default function Products() {
       {editTarget && (
         <EditProductModal product={editTarget} onClose={() => setEditTarget(null)} onSaved={refresh} />
       )}
+      {sizesTarget && (
+        <SizesModal product={sizesTarget} onClose={() => setSizesTarget(null)} />
+      )}
       {batchTarget && (
         <AddBatchModal product={batchTarget} onClose={() => setBatchTarget(null)} onSaved={refresh} />
       )}
@@ -148,6 +158,65 @@ function Modal({ title, onClose, children }) {
         </button>
       </div>
     </div>
+  );
+}
+
+// Per-size on/off. A size switched off shows shoppers "Not available — get in
+// touch with the team to know when it will be" and can't be ordered.
+function SizesModal({ product, onClose }) {
+  const [variants, setVariants] = useState(null);
+  const [busyId, setBusyId] = useState(null);
+  const [error, setError] = useState(null);
+
+  useEffect(() => {
+    getProductVariants(product.id).then(setVariants).catch(() => setError("Couldn't load sizes."));
+  }, [product.id]);
+
+  const toggle = async (v) => {
+    setBusyId(v.id);
+    setError(null);
+    try {
+      const updated = await setVariantAvailability(product.id, v.id, !(v.is_available !== false));
+      setVariants((list) => list.map((x) => (x.id === v.id ? { ...x, is_available: updated.is_available } : x)));
+    } catch (err) {
+      setError(err.response?.data?.message || "Couldn't update this size.");
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <Modal title={`${product.name} — sizes`} onClose={onClose}>
+      <p className="text-xs text-navy-900/70 mb-3">
+        Switch a size off when it isn't available. Shoppers will see "Not available — get in touch with the team to know when it will be."
+      </p>
+      {!variants && !error && <p className="text-sm text-navy-900/70">Loading…</p>}
+      <div className="flex flex-col gap-2">
+        {variants?.map((v) => {
+          const on = v.is_available !== false;
+          return (
+            <div key={v.id} className="flex items-center justify-between border border-navy-900/10 rounded-md px-3 py-2">
+              <div>
+                <p className="font-semibold text-navy-900 text-sm">{v.size}</p>
+                <p className={`text-[11px] font-bold uppercase tracking-wide ${on ? "text-green-700" : "text-status-danger"}`}>
+                  {on ? "Available" : "Not available"}
+                </p>
+              </div>
+              <button
+                disabled={busyId === v.id}
+                onClick={() => toggle(v)}
+                className={`text-xs font-bold px-3 py-1.5 rounded-md disabled:opacity-50 ${
+                  on ? "bg-status-danger text-white" : "bg-green-600 text-white"
+                }`}
+              >
+                {busyId === v.id ? "…" : on ? "Turn off" : "Turn on"}
+              </button>
+            </div>
+          );
+        })}
+      </div>
+      {error && <p className="text-status-danger text-xs mt-2">{error}</p>}
+    </Modal>
   );
 }
 

@@ -10,6 +10,12 @@ export async function updateProduct(id, payload) {
   return data.data;
 }
 
+// Switch one size on/off. Off = shoppers see "not available, get in touch".
+export async function setVariantAvailability(productId, variantId, isAvailable) {
+  const { data } = await api.patch(`/products/${productId}/variants/${variantId}`, { isAvailable });
+  return data.data;
+}
+
 export async function deleteProduct(productId) {
   const { data } = await api.delete(`/products/${productId}`);
   return data.data;
