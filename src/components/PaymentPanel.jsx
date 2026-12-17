@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { getPaymentBand, getPaymentBandStyles } from "../utils/paymentStatus";
-import { initializePayment, logPayment, verifyPayment } from "../api/orders";
+import { initializePayment, logPayment, reversePayment, verifyPayment } from "../api/orders";
 import { downloadPaymentReceipt, downloadOrderReceipt } from "../utils/receipt";
 import { grossUpForPaystackFee } from "../utils/paystackFee";
 import Money from "./Money";
@@ -9,11 +9,13 @@ const STATUS_LABELS = {
   pending: "Awaiting confirmation",
   successful: "Confirmed",
   failed: "Failed",
+  reversed: "Deauthorised",
 };
 const STATUS_STYLES = {
   pending: "text-gold-700",
   successful: "text-green-700",
   failed: "text-status-danger",
+  reversed: "text-navy-900/50 line-through",
 };
 
 // Full payment picture for one order: color-coded status, running history
@@ -31,6 +33,14 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
   const [manualNote, setManualNote] = useState("");
   const [manualSubmitting, setManualSubmitting] = useState(false);
   const [manualError, setManualError] = useState(null);
+
+  // Admin "deauthorise": which payment row has its reason form open, plus the
+  // reason text, whether to tell the buyer, and the busy/error state.
+  const [reversing, setReversing] = useState(null);
+  const [reverseReason, setReverseReason] = useState("");
+  const [reverseNotify, setReverseNotify] = useState(true);
+  const [reverseBusy, setReverseBusy] = useState(false);
+  const [reverseError, setReverseError] = useState(null);
 
   // Which payment row (by id) is currently being re-checked against
   // Paystack, and what the last recheck said — lets a buyer or admin force
@@ -137,6 +147,26 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
     }
   };
 
+  const handleReverse = async (p) => {
+    setReverseError(null);
+    if (reverseReason.trim().length < 3) {
+      setReverseError("Please give a short reason");
+      return;
+    }
+    setReverseBusy(true);
+    try {
+      await reversePayment(order.id, p.id, reverseReason.trim(), reverseNotify);
+      setReversing(null);
+      setReverseReason("");
+      setReverseNotify(true);
+      await onUpdated?.();
+    } catch (err) {
+      setReverseError(err.response?.data?.message || "Couldn't deauthorise this payment");
+    } finally {
+      setReverseBusy(false);
+    }
+  };
+
   return (
     <div className="bg-white rounded-card shadow-card p-5">
       <div className="flex items-center justify-between mb-4">
@@ -194,6 +224,17 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
                         Receipt
                       </button>
                     )}
+                    {isAdmin && p.status === "successful" && !p.paystack_reference && (
+                      <button
+                        onClick={() => {
+                          setReversing(reversing === p.id ? null : p.id);
+                          setReverseError(null);
+                        }}
+                        className="text-[10px] font-semibold text-status-danger underline"
+                      >
+                        Deauthorise
+                      </button>
+                    )}
                     {(p.status === "failed" || p.status === "pending") && p.paystack_reference && (
                       <button
                         onClick={() => handleRecheck(p)}
@@ -205,6 +246,47 @@ export default function PaymentPanel({ order, canPay, onUpdated, showReceipts = 
                     )}
                   </span>
                 </div>
+                {p.status === "reversed" && (
+                  <p className="text-[10px] text-navy-900/60 text-right">
+                    Deauthorised{p.reversed_by_name ? ` by ${p.reversed_by_name}` : ""}
+                    {p.reversed_at ? ` on ${new Date(p.reversed_at).toLocaleDateString()}` : ""}
+                    {p.reversal_reason ? ` — ${p.reversal_reason}` : ""}
+                  </p>
+                )}
+                {isAdmin && reversing === p.id && (
+                  <div className="flex flex-col gap-2 bg-navy-900/5 rounded-md p-2 mt-1">
+                    <p className="text-[11px] text-navy-900/80">
+                      This removes <strong>₦{Number(p.amount).toLocaleString()}</strong> from this order. The record is kept in the history.
+                    </p>
+                    <input
+                      className="input text-sm"
+                      placeholder="Reason (e.g. recorded on the wrong order)"
+                      value={reverseReason}
+                      onChange={(e) => setReverseReason(e.target.value)}
+                      maxLength={255}
+                    />
+                    <label className="flex items-center gap-2 text-[11px] text-navy-900/80">
+                      <input type="checkbox" checked={reverseNotify} onChange={(e) => setReverseNotify(e.target.checked)} />
+                      Tell the buyer about this correction
+                    </label>
+                    {reverseError && <p className="text-status-danger text-xs">{reverseError}</p>}
+                    <div className="flex gap-2 justify-end">
+                      <button
+                        onClick={() => setReversing(null)}
+                        className="text-xs font-semibold text-navy-800 underline"
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        onClick={() => handleReverse(p)}
+                        disabled={reverseBusy}
+                        className="bg-status-danger text-white font-bold text-xs px-3 py-1.5 rounded-md disabled:opacity-50"
+                      >
+                        {reverseBusy ? "Removing…" : "Deauthorise payment"}
+                      </button>
+                    </div>
+                  </div>
+                )}
                 {recheckNote[p.id] && (
                   <p className="text-[10px] text-navy-900/70 text-right">{recheckNote[p.id]}</p>
                 )}

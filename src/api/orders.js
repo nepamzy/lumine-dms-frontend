@@ -52,6 +52,13 @@ export async function logPayment(orderId, amount, note, percentOfTotal) {
   return data.data;
 }
 
+// Admin: deauthorise (undo) a manually authorised payment that was recorded
+// by mistake. A short reason is required; the buyer is told by default.
+export async function reversePayment(orderId, paymentId, reason, notifyBuyer = true) {
+  const { data } = await api.post(`/orders/${orderId}/payments/${paymentId}/reverse`, { reason, notifyBuyer });
+  return data.data;
+}
+
 export async function confirmTransport(orderId) {
   const { data } = await api.patch(`/orders/${orderId}/confirm-transport`);
   return data.data;
