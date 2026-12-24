@@ -17,14 +17,17 @@ const TOPICS = ["An order", "A payment", "A delivery", "Buying for my business",
 
 export default function Contact() {
   const { user } = useAuth();
-  // Links from a bottle that's switched off arrive with ?stock=Full Cream 50cl
-  const stock = useSearchParams()[0].get("stock");
+  // Links from a bottle that's switched off arrive with ?stock=Full Cream 50cl,
+  // and from an order that only Lumine can cancel with ?cancel=LUM-20261224-9401
+  const params = useSearchParams()[0];
+  const stock = params.get("stock");
+  const cancel = params.get("cancel");
   const fresh = () => ({
     name: user?.full_name || "",
     email: user?.email || "",
     phone: user?.phone || "",
-    subject: stock ? `When will ${stock} be back?` : "",
-    message: stock ? `Please tell me when ${stock} is available again.` : "",
+    subject: stock ? `When will ${stock} be back?` : cancel ? `Please cancel ${cancel}` : "",
+    message: stock ? `Please tell me when ${stock} is available again.` : cancel ? `Please cancel order ${cancel}. The reason is: ` : "",
   });
   const [form, setForm] = useState(fresh);
   const [busy, setBusy] = useState(false);

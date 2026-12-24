@@ -3,13 +3,13 @@
     {
       "source": "/",
       "has": [{ "type": "host", "value": "lumine-dms-frontend.vercel.app" }],
-      "destination": "https://www.lummine.site/",
+      "destination": "https://lumine-dms-frontend-vert.vercel.app/",
       "permanent": true
     },
     {
       "source": "/:path*",
       "has": [{ "type": "host", "value": "lumine-dms-frontend.vercel.app" }],
-      "destination": "https://www.lummine.site/:path*",
+      "destination": "https://lumine-dms-frontend-vert.vercel.app/:path*",
       "permanent": true
     }
   ],

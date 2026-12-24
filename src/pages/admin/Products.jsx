@@ -6,11 +6,11 @@ import useLoad from "../../hooks/useLoad";
 import { apiErrorMessage } from "../../utils/apiError";
 import { byFlavour, bySize, flavourOf, prettyName, sizeLabel } from "../../utils/flavours";
 import { naira } from "../../utils/naira";
-import { packsCount } from "../../utils/pricing";
 import { Button, EmptyState, Field, Icon, Modal, Notice, SectionTitle, Switch, useToast } from "../../components/ui";
 import Bottle from "../../components/shop/Bottle";
 import Loaded from "../../components/dash/Loaded";
 import ConfirmAction from "../../components/admin/ConfirmAction";
+import PriceModal from "../../components/admin/PriceModal";
 import StockModal from "../../components/admin/StockModal";
 
 const LOW = 50; // same line the overview uses
@@ -24,7 +24,7 @@ export default function Products() {
   return (
     <section>
       <SectionTitle title="Products" actions={<Button variant="outline" icon="plus" onClick={() => setOpen({ what: "add" })}>Add a product</Button>}>
-        Switch a size off when you've run out. Shoppers then see "Not available" and can ask when it's back.
+        Tap Prices to change what a pack costs. Switch a size off when you've run out, and shoppers can ask when it's back.
       </SectionTitle>
       <Loaded from={products} rowClass="h-[340px]" empty={<EmptyState icon="package" title="No products yet" action={<Button onClick={() => setOpen({ what: "add" })}>Add a product</Button>} />}>
         {(list) => (
@@ -58,6 +58,7 @@ export default function Products() {
 function Product({ product, onOpen, reload }) {
   const toast = useToast();
   const [busy, setBusy] = useState(false);
+  const [pricing, setPricing] = useState(false);
   const sizes = useLoad(() => getProductVariants(product.id), [product.id]);
   const name = prettyName(product.name);
   const on = product.is_active;
@@ -95,7 +96,7 @@ function Product({ product, onOpen, reload }) {
         </div>
 
         <div className="mt-3">
-          <Loaded from={sizes} rows={1} rowClass="h-36" empty={<Notice tone="warning">This product has no sizes yet, so shoppers can't see it. Sizes and prices can't be added from this page yet.</Notice>}>
+          <Loaded from={sizes} rows={1} rowClass="h-36" empty={<Notice tone="warning">This product has no sizes yet, so shoppers can't see it. Sizes can't be added from this page yet.</Notice>}>
             {(list) => (
               <>
                 <ul className="divide-y divide-frost-200 border-y border-frost-200">
@@ -108,11 +109,13 @@ function Product({ product, onOpen, reload }) {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2.5">
+          {sizes.data?.length > 0 && <Button size="sm" variant="outline" icon="tag" className="!min-h-[44px]" onClick={() => setPricing(true)}>Prices</Button>}
           <Button size="sm" variant="outline" icon="stack" className="!min-h-[44px]" onClick={() => onOpen("stock")}>Stock</Button>
           <Button size="sm" variant="outline" icon="pencil-simple" className="!min-h-[44px]" onClick={() => onOpen("edit")}>Edit</Button>
           <Button size="sm" variant="ghost" icon="trash" className="!min-h-[44px] !text-status-danger hover:!bg-status-danger-soft" onClick={() => onOpen("delete")}>Delete</Button>
         </div>
       </div>
+      {pricing && <PriceModal product={product} sizes={sizes.data} onSaved={sizes.setData} onClose={() => setPricing(false)} />}
     </li>
   );
 }
@@ -173,7 +176,7 @@ function Steps({ variants }) {
           <tbody className="divide-y divide-frost-200 border-t border-frost-200">
             {steps.map((s) => (
               <tr key={s.min_qty}>
-                <th scope="row" className="text-left font-normal py-2 pr-3 whitespace-nowrap">{packsCount(s.min_qty)}{s.max_qty === null ? " or more" : ` to ${packsCount(s.max_qty)}`}</th>
+                <th scope="row" className="text-left font-normal py-2 pr-3 whitespace-nowrap">From {Number(s.min_qty)}</th>
                 {withSteps.map((v) => <td key={v.id} className="price text-right pl-3">{priceAt(v, s) ? naira(priceAt(v, s)) : ""}</td>)}
               </tr>
             ))}
@@ -195,7 +198,7 @@ function ProductForm({ product, onSaved, onClose }) {
     const ok = await run(async () => {
       if (product) await updateProduct(product.id, { name, category: form.category.trim() });
       // The server asks for a price here but never charges it: what people pay
-      // is set on each size.
+      // is set on each size, under Prices.
       else await createProduct({ name, sku: form.sku.trim(), category: form.category.trim(), unitPrice: 0 });
       await onSaved();
     }, "Couldn't save this product. Please try again.");
@@ -212,7 +215,7 @@ function ProductForm({ product, onSaved, onClose }) {
       footer={<Button full type="submit" form="product-form" loading={busy}>{product ? "Save changes" : "Add product"}</Button>}
     >
       <form id="product-form" onSubmit={submit} className="flex flex-col gap-4">
-        {!product && <Notice>A new product stays hidden from shoppers until its sizes and prices are set up, and that can't be done from this page yet.</Notice>}
+        {!product && <Notice>A new product stays hidden from shoppers until its sizes are set up, and that can't be done from this page yet.</Notice>}
         <Field label="Name" hint="The bottle picture and colours follow the name: Full Cream, Lite or Sugar Free.">
           {(p) => <input {...p} required value={form.name} onChange={set("name")} className="input" autoComplete="off" />}
         </Field>

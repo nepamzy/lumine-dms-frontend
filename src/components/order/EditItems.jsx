@@ -13,7 +13,7 @@ import ItemRow from "./ItemRow";
 
 // Change how many packs, take a line off, or add another bottle, with the new
 // total worked out as you go. The server prices the saved order itself.
-export default function EditItems({ order, onSaved, onClose }) {
+export default function EditItems({ order, canCancel, onSaved, onClose }) {
   const toast = useToast();
   const { products } = useCatalogue();
   const [lines, setLines] = useState(() =>
@@ -46,7 +46,7 @@ export default function EditItems({ order, onSaved, onClose }) {
   const save = async () => {
     const items = lines.filter((l) => l.quantity > 0).map((l) => ({ variantId: l.variantId, quantity: l.quantity }));
     if (items.length === 0) {
-      setError("An order needs at least one item. To drop it completely, go back and cancel the order.");
+      setError(`An order needs at least one item. To drop it completely, ${canCancel ? "go back and cancel the order" : "ask Lumine to cancel it"}.`);
       return;
     }
     setBusy(true);

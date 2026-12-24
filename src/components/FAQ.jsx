@@ -23,7 +23,7 @@ const FAQS = [
   },
   {
     q: "Can I change or cancel an order?",
-    a: `Yes, for ${EDIT_WINDOW_HOURS} hours after you place it. After that it has gone into production and can't be changed.`,
+    a: `Yes, for ${EDIT_WINDOW_HOURS} hours after you place it. After that it has gone into production and can't be changed. Sales reps and distributors can change an order, and ask us when one has to be cancelled.`,
   },
   {
     q: "Do I have to wait for my account to be approved?",

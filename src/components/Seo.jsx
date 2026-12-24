@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 
 const SITE_NAME = "Lumine";
-const SITE_URL = "https://www.lummine.site";
+const SITE_URL = "https://lumine-dms-frontend-vert.vercel.app";
 
 function setMeta(attr, key, content) {
   let el = document.querySelector(`meta[${attr}="${key}"]`);

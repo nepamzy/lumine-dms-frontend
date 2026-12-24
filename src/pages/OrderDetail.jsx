@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { cancelOrder, confirmReceived, confirmTransport, getOrder } from "../api/orders";
 import { deleteOrder } from "../api/admin";
@@ -8,7 +8,7 @@ import { useOrderAgain } from "../hooks/useOrderAgain";
 import { usePaystackReturn } from "../hooks/usePaystackReturn";
 import { apiErrorMessage } from "../utils/apiError";
 import { dayTime } from "../utils/dates";
-import { homeFor, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS } from "../utils/orderRules";
+import { homeFor, mayCancel, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS } from "../utils/orderRules";
 import { assignedLabel, buyerRoleLabel, isPersonalOrder } from "../utils/roleLabels";
 import { groupOrderItems, lineFromOrderItem, packsText } from "../utils/pricing";
 import { Button, ConfirmModal, EmptyState, IconButton, Icon, Notice, SectionTitle, Skeleton, SkeletonRows, useToast } from "../components/ui";
@@ -100,6 +100,8 @@ export default function OrderDetail() {
   const cancelled = order.status === "cancelled";
   const open = ["pending", "paid"].includes(order.status);
   const canModify = open && !order.stage.production && (isBuyer || isPlacer || isAdmin);
+  const canCancel = canModify && mayCancel(user);
+  const changeIt = canCancel ? "change or cancel" : "change";
   const hoursLeft = Math.max(1, Math.ceil(EDIT_WINDOW_HOURS - (Date.now() - new Date(order.created_at).getTime()) / 3_600_000));
   const paid = order.payment.totalPaid;
   const settled = order.payment.percent >= 100;
@@ -254,7 +256,7 @@ export default function OrderDetail() {
           <section aria-label="What's in the order" className="panel p-4 sm:p-5">
             <SectionTitle title={editing && canModify ? "Change your order" : `${packsText(packs)} in this order`} className="!mb-1" />
             {editing && canModify ? (
-              <EditItems order={order} onSaved={refresh} onClose={() => setEditing(false)} />
+              <EditItems order={order} canCancel={canCancel} onSaved={refresh} onClose={() => setEditing(false)} />
             ) : (
               <>
                 <ul className="divide-y divide-frost-200">
@@ -276,12 +278,13 @@ export default function OrderDetail() {
                     <p className="text-[15px] text-navy-900/80 mb-3 flex gap-2">
                       <Icon name="clock" size={20} className="text-navy-700" />
                       <span>
-                        {hoursLeft <= 1 ? <>Less than an hour left to change or cancel this order.</> : <><strong>{hoursLeft} hours left</strong> to change or cancel this order. After that it goes into production.</>}
+                        {hoursLeft <= 1 ? <>Less than an hour left to {changeIt} this order.</> : <><strong>{hoursLeft} hours left</strong> to {changeIt} this order. After that it goes into production.</>}
+                        {!canCancel && <> To cancel it, <Link to={`/contact?cancel=${encodeURIComponent(order.order_number)}`} className="link">ask Lumine</Link>.</>}
                       </span>
                     </p>
                     <div className="flex flex-wrap gap-2.5">
                       <Button variant="outline" icon="pencil-simple" onClick={() => setEditing(true)}>Change order</Button>
-                      <Button variant="danger-outline" onClick={() => ask("cancel")}>Cancel order</Button>
+                      {canCancel && <Button variant="danger-outline" onClick={() => ask("cancel")}>Cancel order</Button>}
                     </div>
                   </div>
                 )}

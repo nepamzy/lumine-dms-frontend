@@ -12,6 +12,11 @@ export function isSalesRep(user) {
 export function isTrueDistributor(user) {
   return user?.role === "distributor" && user?.distributor_type === "distributor";
 }
+// Customers cancel their own orders, and admin can cancel any. Sales reps and
+// distributors ask Lumine to do it.
+export function mayCancel(user) {
+  return user?.role === "customer" || user?.role === "admin";
+}
 export function homeFor(user) {
   if (user?.role === "admin") return "/admin";
   if (user?.role === "distributor") return "/distributor";

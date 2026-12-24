@@ -13,7 +13,7 @@ import DeliverTo from "../components/shop/DeliverTo";
 import { Button, Icon, Modal, Notice, PageTitle } from "../components/ui";
 import { apiErrorMessage } from "../utils/apiError";
 import { naira, packsText } from "../utils/pricing";
-import { CUSTOMER_FIRST_PAYMENT_PERCENT, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS, isSalesRep } from "../utils/orderRules";
+import { CUSTOMER_FIRST_PAYMENT_PERCENT, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS, isSalesRep, mayCancel } from "../utils/orderRules";
 
 // Customers read and accept this once, before their first order.
 function PaymentNotice({ onDone }) {
@@ -143,7 +143,7 @@ export default function Checkout() {
           </p>
           <ul className="mt-4 space-y-2.5 text-[15px] text-navy-900/85">
             <li className="flex gap-2.5"><Icon name="truck" size={20} className="mt-0.5 text-navy-700" /> Arrives within {DELIVERY_WORKING_DAYS} working days</li>
-            <li className="flex gap-2.5"><Icon name="pencil-simple" size={20} className="mt-0.5 text-navy-700" /> Change or cancel it for {EDIT_WINDOW_HOURS} hours</li>
+            <li className="flex gap-2.5"><Icon name="pencil-simple" size={20} className="mt-0.5 text-navy-700" /> {mayCancel(user) ? "Change or cancel it" : "Change it"} for {EDIT_WINDOW_HOURS} hours</li>
             {!repOwnOrder && !isDistributor && (
               <li className="flex gap-2.5"><Icon name="credit-card" size={20} className="mt-0.5 text-navy-700" /> Pay {CUSTOMER_FIRST_PAYMENT_PERCENT}% or more to start</li>
             )}

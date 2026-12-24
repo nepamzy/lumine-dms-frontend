@@ -21,10 +21,13 @@ export function resolveUnitPrice(item, isDistributor, totalPacksInCart = packsFo
   let pricePerPack = Number(item.packPrice);
 
   if (isDistributor && item.priceTiers?.length) {
-    const tier = item.priceTiers.find(
-      (t) => totalPacksInCart >= t.min_qty && (t.max_qty === null || totalPacksInCart <= t.max_qty)
-    );
-    if (tier) pricePerPack = Number(tier.price);
+    // The highest step this many packs has reached. The steps are written as
+    // ranges (5 to 10½, 11 to 30½) but orders move in quarter packs, so 10¾
+    // falls between two of them and stays on the lower one.
+    const reached = item.priceTiers
+      .filter((t) => totalPacksInCart >= Number(t.min_qty))
+      .sort((a, b) => Number(b.min_qty) - Number(a.min_qty))[0];
+    if (reached) pricePerPack = Number(reached.price);
   }
 
   return pricePerPack / packSize;
