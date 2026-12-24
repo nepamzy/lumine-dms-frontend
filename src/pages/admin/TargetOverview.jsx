@@ -1,260 +1,205 @@
-import { useEffect, useMemo, useState } from "react";
-import useAutoRefresh from "../../hooks/useAutoRefresh";
-import { Link } from "react-router-dom";
-import { listDistributors, listRepCycles, getTargetOverviewForRep } from "../../api/admin";
+import { Link, useSearchParams } from "react-router-dom";
+import { getRepOrdersByMonth, getTargetOverviewForRep, listRepCycles } from "../../api/admin";
+import useLoad from "../../hooks/useLoad";
+import { useUrlState } from "../../hooks/useUrlState";
+import { day, dayShort } from "../../utils/dates";
+import { packsCount, packsText } from "../../utils/pricing";
+import { cycleNow, inCycle, TARGET_PACKS } from "../../utils/target";
+import { Badge, EmptyState, Icon, ProgressBar, SearchBox, SectionTitle } from "../../components/ui";
 import Money from "../../components/Money";
-import { useMoney } from "../../context/PrivacyContext";
+import BackLink from "../../components/dash/BackLink";
+import Loaded from "../../components/dash/Loaded";
+import { findIn } from "../../components/dash/OrderBrowser";
+import { personLink, shownName } from "../../components/admin/book";
 
-function StatCard({ label, value }) {
+const packsIn = (orders) => orders.reduce((s, o) => s + Number(o.packs), 0);
+const allOrders = (byMonth) => byMonth.months.flatMap((m) => m.orders);
+const tone = (packs) => (packs >= TARGET_PACKS ? "bg-status-success" : "bg-navy-600");
+
+// Runs a few at a time so a long list of reps doesn't hit the server at once.
+async function each(list, work, atOnce = 3) {
+  const out = [];
+  const queue = list.map((item, i) => [item, i]);
+  await Promise.all(
+    Array.from({ length: atOnce }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) out[next[1]] = await work(next[0]).catch(() => null);
+    })
+  );
+  return out;
+}
+
+export default function TargetOverview({ team }) {
+  const [params] = useSearchParams();
+  const person = params.get("person");
+  const reps = (team.data || []).filter((d) => d.distributor_type === "sales_rep" && d.approval_status === "approved");
+  if (person) return <Rep key={person} id={person} rep={reps.find((r) => r.id === person)} team={team} />;
   return (
-    <div className="bg-white rounded-card shadow-card p-5">
-      <p className="text-xs font-semibold text-navy-900/70 uppercase tracking-wide mb-1">{label}</p>
-      <p className="font-display font-bold text-2xl text-navy-900">{value}</p>
-    </div>
+    <section>
+      <SectionTitle title="Target overview">
+        Packs sold in each sales rep's own month, which starts on the day they were approved. The target is {TARGET_PACKS} packs, and an order counts once it's paid in full.
+      </SectionTitle>
+      <Loaded from={team} rowClass="h-[92px]">
+        {() =>
+          reps.length === 0 ? (
+            <EmptyState icon="target" title="No sales reps yet">Once you approve a sales rep their target shows here.</EmptyState>
+          ) : (
+            <Reps key={reps.map((r) => r.id).join()} reps={reps} />
+          )
+        }
+      </Loaded>
+    </section>
   );
 }
 
-function SearchInput({ value, onChange, placeholder }) {
-  return (
-    <input
-      type="text"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder={placeholder}
-      className="input text-sm mb-3 w-full max-w-xs"
-    />
+function Reps({ reps }) {
+  const [q, setQ] = useUrlState("q", "");
+  const progress = useLoad(() =>
+    each(reps, async (rep) => {
+      const cycle = cycleNow(rep.approved_at);
+      if (!cycle) return { rep, cycle };
+      const mine = allOrders(await getRepOrdersByMonth(rep.id));
+      return {
+        rep,
+        cycle,
+        packs: packsIn(mine.filter((o) => inCycle(o.paid_in_full_at, cycle))),
+        unpaid: packsIn(mine.filter((o) => !o.paid_in_full && inCycle(o.created_at, cycle))),
+      };
+    }).then((rows) => rows.map((r, i) => r || { rep: reps[i], failed: true }))
   );
-}
 
-const formatDate = (iso) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-
-// One cycle in the picker — a rep's own "month," running from their
-// approval day-of-month to the same day next month. The current cycle's
-// start/end dates are marked green so admin can see at a glance exactly
-// which window is still running, since that's different for every rep.
-function CyclePicker({ cycles, selectedIndex, onSelect }) {
   return (
-    <div className="flex flex-col gap-2 mb-6">
-      {cycles
-        .slice()
-        .reverse()
-        .map((c) => {
-          const isSelected = c.index === selectedIndex;
-          return (
-            <button
-              key={c.index}
-              onClick={() => onSelect(c.index)}
-              className={`text-left text-sm rounded-md border px-4 py-3 transition-colors ${
-                isSelected
-                  ? "bg-navy-800 border-navy-800 text-cream-50"
-                  : "bg-white border-navy-900/15 hover:border-navy-900/30 text-navy-900"
-              }`}
-            >
-              <span className={isSelected ? "text-cream-50" : c.isCurrent ? "text-green-700 font-bold" : "text-navy-900"}>
-                {formatDate(c.start)}
-              </span>
-              <span className={isSelected ? "text-cream-50/70" : "text-navy-900/40"}> → </span>
-              <span className={isSelected ? "text-cream-50" : c.isCurrent ? "text-green-700 font-bold" : "text-navy-900"}>
-                {formatDate(c.end)}
-              </span>
-              {c.isCurrent && (
-                <span
-                  className={`ml-2 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5 rounded-full ${
-                    isSelected ? "bg-cream-50/20 text-cream-50" : "bg-green-700/10 text-green-700"
-                  }`}
-                >
-                  Current
-                </span>
-              )}
-            </button>
-          );
-        })}
-    </div>
-  );
-}
-
-// Packs, not order count, are what a rep is actually paid against (target:
-// 30 packs/cycle) -- one order can be a quarter pack or dozens, so order
-// count alone was never a real stand-in for packs sold.
-const formatPacks = (n) => {
-  const num = Number(n);
-  return Number.isInteger(num) ? String(num) : num.toFixed(2).replace(/\.?0+$/, "");
-};
-
-export default function TargetOverview() {
-  const money = useMoney();
-  const [reps, setReps] = useState(null);
-  const [repSearch, setRepSearch] = useState("");
-  const [selectedRep, setSelectedRep] = useState(null);
-
-  const [cycles, setCycles] = useState(null);
-  const [cyclesError, setCyclesError] = useState(null);
-  const [selectedCycleIndex, setSelectedCycleIndex] = useState(null);
-
-  const [cycleData, setCycleData] = useState(null);
-  const [cycleLoading, setCycleLoading] = useState(false);
-  const [cycleError, setCycleError] = useState(null);
-
-  useEffect(() => {
-    listDistributors("approved", "sales_rep").then(setReps);
-  }, []);
-
-  useEffect(() => {
-    if (!selectedRep) return;
-    setCycles(null);
-    setCyclesError(null);
-    listRepCycles(selectedRep.id)
-      .then((list) => {
-        setCycles(list);
-        // Default to the current (or most recent) cycle.
-        const current = list.find((c) => c.isCurrent) ?? list[list.length - 1];
-        setSelectedCycleIndex(current?.index ?? null);
-      })
-      .catch((err) => setCyclesError(err.response?.data?.message || "Couldn't load this rep's cycles."));
-  }, [selectedRep]);
-
-  useEffect(() => {
-    if (!selectedRep || selectedCycleIndex == null) return;
-    setCycleLoading(true);
-    setCycleData(null);
-    setCycleError(null);
-    getTargetOverviewForRep(selectedRep.id, selectedCycleIndex)
-      .then(setCycleData)
-      .catch((err) => setCycleError(err.response?.data?.message || "Couldn't load this cycle's data — please try again."))
-      .finally(() => setCycleLoading(false));
-  }, [selectedRep, selectedCycleIndex]);
-
-  // Quiet live update of the open cycle (no spinner, keeps the current view on errors).
-  useAutoRefresh(() => {
-    if (!selectedRep || selectedCycleIndex == null) return;
-    getTargetOverviewForRep(selectedRep.id, selectedCycleIndex).then(setCycleData).catch(() => {});
-  }, 60000);
-
-  const visibleReps = useMemo(() => {
-    if (!reps) return [];
-    return reps.filter((r) =>
-      (r.business_name || r.full_name || "").toLowerCase().includes(repSearch.toLowerCase())
-    );
-  }, [reps, repSearch]);
-
-  const openRep = (rep) => {
-    setSelectedRep(rep);
-    setSelectedCycleIndex(null);
-    setCycleData(null);
-  };
-
-  const backToReps = () => {
-    setSelectedRep(null);
-    setCycles(null);
-    setSelectedCycleIndex(null);
-    setCycleData(null);
-  };
-
-  // ---- Rep selected: their own cycle picker + that cycle's results ----
-  if (selectedRep) {
-    return (
-      <div>
-        <button onClick={backToReps} className="text-xs font-semibold text-navy-800 underline mb-3">
-          ← Back to Sales Reps
-        </button>
-        <h3 className="font-display font-bold text-navy-900 mb-1">
-          {selectedRep.business_name || selectedRep.full_name}
-        </h3>
-        <p className="text-xs text-navy-900/50 mb-5">{selectedRep.full_name} · {selectedRep.phone}</p>
-
-        {cyclesError ? (
-          <p className="text-status-danger text-sm">{cyclesError}</p>
-        ) : !cycles ? (
-          <p className="text-navy-900/60 text-sm">Loading…</p>
-        ) : (
+    <Loaded from={progress} rows={Math.min(6, reps.length)} rowClass="h-[92px]">
+      {(rows) => {
+        const list = rows.filter((r) => findIn(q, r.rep.full_name, r.rep.business_name, r.rep.phone)).sort((a, b) => (b.packs || 0) - (a.packs || 0));
+        return (
           <>
-            <p className="text-xs text-navy-900/50 mb-2">
-              Each cycle runs from this rep's own approval date — the <span className="text-green-700 font-bold">green</span> dates below are the one still running.
-            </p>
-            <CyclePicker cycles={cycles} selectedIndex={selectedCycleIndex} onSelect={setSelectedCycleIndex} />
-          </>
-        )}
-
-        {selectedCycleIndex == null ? null : cycleLoading ? (
-          <p className="text-navy-900/60 text-sm">Loading…</p>
-        ) : cycleError ? (
-          <p className="text-status-danger text-sm">{cycleError}</p>
-        ) : (
-          <>
-            <div className="grid grid-cols-2 gap-4 mb-6">
-              <StatCard label="Total Packs Sold" value={formatPacks(cycleData?.summary.totalPacks ?? 0)} />
-              <StatCard
-                label="Total Revenue"
-                value={money(cycleData?.summary.totalRevenue ?? 0)}
-              />
-            </div>
-
-            {!cycleData?.orders?.length ? (
-              <p className="text-navy-900/60 text-sm">No completed orders in this cycle yet.</p>
-            ) : (
-              <div className="flex flex-col gap-2">
-                {cycleData.orders.map((o) => (
-                  <div
-                    key={o.id}
-                    className="border border-navy-900/10 rounded-md p-3 flex items-center justify-between gap-3"
-                  >
-                    <div>
-                      <p className="font-semibold text-navy-900 text-sm">{o.order_number}</p>
-                      <p className="text-xs text-navy-900/45">
-                        {o.customer_business_name || o.customer_name} · paid in full{" "}
-                        {new Date(o.paid_in_full_at).toLocaleDateString()}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <span className="text-xs text-navy-900/60 whitespace-nowrap">{formatPacks(o.packs)} packs</span>
-                      <span className="font-semibold text-navy-900 text-sm whitespace-nowrap">
-                        <Money value={o.total_amount} />
+            {reps.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="Search a sales rep" className="mb-3" />}
+            {list.length === 0 && <p className="panel p-5 text-[15px]">No sales rep matches “{q}”.</p>}
+            {list.length > 0 && (
+              <ul className="panel divide-y divide-frost-200">
+                {list.map(({ rep, cycle, packs, unpaid, failed }) => (
+                  <li key={rep.id}>
+                    <Link to={personLink("target-overview", rep.id)} state={{ inside: true }} className="flex items-center gap-4 p-4 sm:px-5 hover:bg-frost-50 transition-colors">
+                      <span className="flex-1 min-w-0">
+                        <span className="flex items-baseline justify-between gap-4">
+                          <span className="font-bold leading-snug break-words min-w-0">{shownName(rep)}</span>
+                          {!failed && cycle && <span className="shrink-0"><span className="price text-xl">{packsCount(packs)}</span> <span className="text-[15px] text-navy-900/70">of {TARGET_PACKS} packs</span></span>}
+                        </span>
+                        {failed || !cycle ? (
+                          <span className="block text-[15px] text-navy-900/70 mt-1">{failed ? "Couldn't load this one. Open it to try again." : "No approval date saved, so their month can't be worked out."}</span>
+                        ) : (
+                          <>
+                            <ProgressBar percent={(packs / TARGET_PACKS) * 100} tone={tone(packs)} label={`${shownName(rep)}, packs sold this month`} className="mt-2" />
+                            <span className="flex flex-wrap justify-between gap-x-4 text-sm text-navy-900/70 mt-1.5">
+                              <span>{unpaid > 0 && `${packsText(unpaid)} more ordered, not fully paid`}</span>
+                              <span>{dayShort(cycle.start)} to {dayShort(cycle.end)}</span>
+                            </span>
+                          </>
+                        )}
                       </span>
-                      <Link
-                        to={`/orders/${o.id}`}
-                        className="text-xs font-semibold text-navy-800 underline whitespace-nowrap"
-                      >
-                        Manage
-                      </Link>
-                    </div>
-                  </div>
+                      <Icon name="caret-right" size={18} className="text-navy-900/40" />
+                    </Link>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </>
-        )}
-      </div>
-    );
-  }
+        );
+      }}
+    </Loaded>
+  );
+}
 
-  // ---- Rep list ----
+// One rep, one of their months at a time.
+function Rep({ id, rep }) {
+  const [picked, setPicked] = useUrlState("cycle", "");
+  const cycles = useLoad(() => listRepCycles(id), [id]);
+  const list = cycles.data || [];
+  const current = list.find((c) => c.isCurrent) || list[list.length - 1];
+  const cycle = list.find((c) => String(c.index) === picked) || current;
+
   return (
     <div>
-      <p className="text-sm text-navy-900/60 mb-4">
-        Only orders that reached 100% payment count here, credited to whichever cycle they were fully paid in —
-        not the one they were placed in. Each rep's cycle runs on their own approval date, not the calendar month.
-      </p>
-      <SearchInput value={repSearch} onChange={setRepSearch} placeholder="Search sales reps…" />
-      {reps === null ? (
-        <p className="text-navy-900/60 text-sm">Loading…</p>
-      ) : visibleReps.length === 0 ? (
-        <p className="text-navy-900/60 text-sm">No sales reps found.</p>
-      ) : (
-        <div className="flex flex-col gap-2">
-          {visibleReps.map((rep) => (
-            <button
-              key={rep.id}
-              onClick={() => openRep(rep)}
-              className="border border-navy-900/10 rounded-md p-3 flex items-center justify-between text-left hover:shadow-md transition-shadow"
-            >
-              <div>
-                <p className="font-semibold text-navy-900 text-sm">{rep.business_name || rep.full_name}</p>
-                <p className="text-xs text-navy-900/45">{rep.full_name} · {rep.phone}</p>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+      <BackLink to="/admin?tab=target-overview">Target overview</BackLink>
+      <h2 className="mt-1 text-2xl sm:text-[1.75rem] leading-tight break-words">{rep ? shownName(rep) : "Sales rep"}</h2>
+      {rep && <p className="text-navy-900/75 mb-5">{[shownName(rep) !== rep.full_name && rep.full_name, rep.phone].filter(Boolean).join(", ")}</p>}
+      <Loaded from={cycles} rows={1} rowClass="h-40">
+        {() => (
+          <>
+            <label className="block mb-5 max-w-sm">
+              <span className="block text-[15px] font-semibold mb-1.5">Month</span>
+              <select value={String(cycle.index)} onChange={(e) => setPicked(e.target.value === String(current.index) ? "" : e.target.value)} className="input font-semibold">
+                {[...list].reverse().map((c) => <option key={c.index} value={c.index}>{day(c.start)} to {day(c.end)}{c.isCurrent ? " (now)" : ""}</option>)}
+              </select>
+            </label>
+            <Cycle key={cycle.index} id={id} cycle={cycle} />
+          </>
+        )}
+      </Loaded>
     </div>
+  );
+}
+
+// What's settled (moved here when the calendar month closed) plus what's fully
+// paid already and will settle when this month closes.
+function Cycle({ id, cycle }) {
+  const load = useLoad(
+    async () => {
+      const [settled, byMonth] = await Promise.all([getTargetOverviewForRep(id, cycle.index), getRepOrdersByMonth(id)]);
+      const done = new Set(settled.orders.map((o) => o.id));
+      const waiting = allOrders(byMonth).filter((o) => !done.has(o.id) && inCycle(o.paid_in_full_at, cycle));
+      return { settled: settled.orders, waiting };
+    },
+    [id, cycle.index],
+    { every: 60000 }
+  );
+
+  return (
+    <Loaded from={load} rows={2} rowClass="h-32">
+      {({ settled, waiting }) => {
+        const orders = [...waiting.map((o) => ({ ...o, waiting: true })), ...settled].sort((a, b) => new Date(b.paid_in_full_at) - new Date(a.paid_in_full_at));
+        const packs = packsIn(orders);
+        const value = orders.reduce((s, o) => s + Number(o.total_amount), 0);
+        return (
+          <>
+            <div className="rounded-card bg-navy-900 text-white p-5 sm:p-6 mb-6">
+              <p><span className="price text-[2.75rem] sm:text-5xl leading-none">{packsCount(packs)}</span> <span className="text-lg text-white/85">of {TARGET_PACKS} packs</span></p>
+              <div role="progressbar" aria-label="Packs sold towards the target" aria-valuemin={0} aria-valuemax={TARGET_PACKS} aria-valuenow={Math.min(TARGET_PACKS, packs)} className="h-3 rounded-full bg-white/20 overflow-hidden mt-4">
+                <div className="h-full rounded-full bg-gold-500" style={{ width: `${Math.min(100, (packs / TARGET_PACKS) * 100)}%` }} />
+              </div>
+              <p className="mt-3 text-[15px] text-white/85">
+                {orders.length} fully paid {orders.length === 1 ? "order" : "orders"}, worth <Money whole value={value} />.
+                {packs >= TARGET_PACKS ? " Target reached." : ` ${packsText(TARGET_PACKS - packs)} to go.`}
+              </p>
+            </div>
+            {orders.length === 0 ? (
+              <EmptyState icon="target" title="No fully paid orders in this month yet">An order counts in the month its last payment came in, not the month it was placed.</EmptyState>
+            ) : (
+              <>
+                <ul className="panel divide-y divide-frost-200">
+                  {orders.map((o) => (
+                    <li key={o.id}>
+                      <Link to={`/orders/${o.id}`} className="flex items-center gap-4 p-4 sm:px-5 hover:bg-frost-50 transition-colors">
+                        <span className="flex-1 min-w-0">
+                          <span className="block font-bold leading-snug break-words">{o.is_own_order ? "Their own order" : o.customer_business_name || o.customer_name}</span>
+                          <span className="block text-[15px] text-navy-900/70 tnum">{o.order_number}, <span className="whitespace-nowrap">paid {dayShort(o.paid_in_full_at)}</span></span>
+                          {o.waiting && <Badge icon="clock" className="mt-1">Settles when the month closes</Badge>}
+                        </span>
+                        <span className="text-right shrink-0">
+                          <span className="price block text-xl leading-tight">{packsText(o.packs)}</span>
+                          <span className="block text-[15px] text-navy-900/70"><Money value={o.total_amount} /></span>
+                        </span>
+                        <Icon name="caret-right" size={18} className="text-navy-900/40" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-sm text-navy-900/70">An order counts in the month its last payment came in, not the month it was placed.</p>
+              </>
+            )}
+          </>
+        );
+      }}
+    </Loaded>
   );
 }

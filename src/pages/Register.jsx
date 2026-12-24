@@ -1,234 +1,238 @@
-import { useState, useId, cloneElement } from "react";
-import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import STATE_LGAS from "../data/nigeria-states-lgas.json";
-import Seo from "../components/Seo";
+import { CUSTOMER_TYPES } from "../data/customerTypes";
+import { afterSignIn } from "../utils/afterSignIn";
+import { apiErrorMessage } from "../utils/apiError";
+import { localPhone, phoneProblem } from "../utils/phone";
+import AuthShell from "../components/AuthShell";
 import PasswordInput from "../components/PasswordInput";
+import PlaceFields from "../components/PlaceFields";
+import Seo from "../components/Seo";
+import { Button, Field, Notice, Segmented, useToast } from "../components/ui";
 
-const NIGERIAN_STATES = Object.keys(STATE_LGAS);
+const KINDS = {
+  customer: {
+    label: "Customer",
+    text: "Order yoghurt for your shop, restaurant, hotel or home. You can order as soon as you've signed up.",
+  },
+  sales_rep: {
+    label: "Sales rep",
+    text: "Bring in customers and order for them. Lumine checks and approves your account before you can sign in.",
+  },
+  distributor: {
+    label: "Distributor",
+    text: "Buy at lower prices on bigger orders and resell in your area. Lumine checks and approves your account before you can sign in.",
+  },
+};
 
-const CUSTOMER_TYPES = [
-  { value: "supermarket", label: "Supermarket" },
-  { value: "retailer", label: "Retailer" },
-  { value: "pharmacy", label: "Pharmacy" },
-  { value: "hotel", label: "Hotel" },
-  { value: "restaurant", label: "Restaurant" },
-  { value: "wholesaler", label: "Wholesaler" },
-  { value: "other", label: "Other" },
-];
+const EMPTY = {
+  fullName: "",
+  email: "",
+  phone: "",
+  password: "",
+  state: "",
+  localGovernment: "",
+  businessName: "",
+  customerType: "retailer",
+  deliveryAddress: "",
+  address: "",
+};
 
 export default function Register() {
-  const [searchParams] = useSearchParams();
-  const roleParam = searchParams.get("role");
-  const defaultKind =
-    roleParam === "distributor" || roleParam === "sales_rep" ? roleParam : "customer";
-
-  const [kind, setKind] = useState(defaultKind); // "customer" | "sales_rep" | "distributor"
-  const [form, setForm] = useState({
-    fullName: "",
-    email: "",
-    phone: "",
-    password: "",
-    state: "Lagos",
-    localGovernment: STATE_LGAS["Lagos"][0],
-    businessName: "",
-    customerType: "retailer",
-    deliveryAddress: "",
-    address: "",
-  });
-  const [error, setError] = useState(null);
-  const [success, setSuccess] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const { register } = useAuth();
+  const [params] = useSearchParams();
+  const asked = params.get("role");
+  // The distributor's or rep's code from their link (?ref=CODE), so the new
+  // customer is connected to them from the start.
+  const referralCode = params.get("ref") || null;
+  const { user, register, login } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
+  const { state: nav } = useLocation();
 
-  const update = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
+  const [kind, setKind] = useState(KINDS[asked] ? asked : "customer");
+  const [form, setForm] = useState(EMPTY);
+  const [phoneError, setPhoneError] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false); // sent, now needs approval
 
-  const updateState = (e) => {
-    const newState = e.target.value;
-    setForm((f) => ({
-      ...f,
-      state: newState,
-      localGovernment: STATE_LGAS[newState]?.[0] || "",
-    }));
-  };
+  const isCustomer = kind === "customer";
+  const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
-  // Captures a distributor's referral code from ?ref=CODE in the signup link,
-  // so the new customer auto-attaches to that distributor on creation.
-  const referralCode = searchParams.get("ref") || null;
-
-  // Location is no longer requested during signup itself — triggering the
-  // browser's geolocation permission prompt synchronously on submit was
-  // blocking (and sometimes derailing) account creation for anyone opening
-  // a shared referral link inside an in-app browser (WhatsApp, Instagram,
-  // etc.), several of which respond to a geolocation request by popping
-  // their own "continue in your browser" prompt mid-signup. Location is
-  // still captured — just afterward, once logged in, via the friendlier,
-  // explicitly user-initiated, fully skippable LocationConsentGate popup
-  // (components/LocationConsentGate.jsx), which every role already sees.
-  const handleSubmit = async (e) => {
+  // Location isn't asked for here: some in-app browsers (WhatsApp, Instagram)
+  // answer that question by leaving the page, which lost sign-ups. It's asked
+  // later, once they're in (LocationConsentGate).
+  const submit = async (e) => {
     e.preventDefault();
     setError(null);
-    setSubmitting(true);
-    try {
-      const role = kind === "customer" ? "customer" : "distributor";
-      const distributorType = kind === "distributor" ? "distributor" : kind === "sales_rep" ? "sales_rep" : undefined;
-      const result = await register({ ...form, role, distributorType, referralCode });
-      setSuccess(result.message || "Account created. You can now sign in.");
-      setTimeout(() => navigate("/login"), 1800);
-    } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong creating your account.");
-    } finally {
-      setSubmitting(false);
+    const problem = phoneProblem(form.phone);
+    setPhoneError(problem);
+    if (problem) {
+      e.currentTarget.elements.phone?.focus();
+      return;
     }
+    setBusy(true);
+    const phone = localPhone(form.phone);
+    const email = form.email.trim().toLowerCase();
+    try {
+      await register({
+        ...form,
+        phone,
+        email,
+        role: isCustomer ? "customer" : "distributor",
+        distributorType: isCustomer ? undefined : kind,
+        referralCode,
+      });
+    } catch (err) {
+      setError(
+        // The server's own words for this one are "A record with this value already exists".
+        err.response?.status === 409 && !/email/i.test(err.response.data?.message || "")
+          ? "That phone number already has an account. Sign in instead, or reset your password if you've forgotten it."
+          : apiErrorMessage(err, "Something went wrong opening your account. Please try again.")
+      );
+      setBusy(false);
+      return;
+    }
+
+    if (!isCustomer) {
+      setWaiting(true);
+      window.scrollTo(0, 0);
+      return;
+    }
+    // Customers can start straight away, so don't make them type it all again.
+    if (!user) {
+      try {
+        const signedIn = await login(email || phone, form.password);
+        toast(`Welcome to Lumine, ${form.fullName.trim().split(/\s+/)[0]}`);
+        navigate(afterSignIn(signedIn, nav?.from), { replace: true });
+        return;
+      } catch {
+        // the account exists; they can sign in by hand
+      }
+    }
+    toast("Your account is open. You can sign in now.");
+    navigate("/login", { state: { from: nav?.from, email: email || phone } });
   };
 
-  return (
-    <div className="max-w-md mx-auto px-6 py-16">
-      <Seo
-        title="Register"
-        description="Create a Lumine account as a customer, distributor, or sales rep."
-        path="/register"
-      />
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Create your account</h1>
-      <p className="text-navy-900/70 text-sm mb-6">
-        Join Lumine as a customer, sales rep, or distributor.
-      </p>
+  const seo = (
+    <Seo title="Register" description="Create a Lumine account as a customer, distributor, or sales rep." path="/register" />
+  );
 
-      {referralCode && (
-        <div className="bg-green-500/10 border border-green-500/25 rounded-md px-4 py-3 mb-6 text-sm text-navy-900">
-          You're signing up via a referral link. You'll be automatically linked to
-          the person who shared it once your account is created.
+  if (waiting) {
+    return (
+      <AuthShell title="We've got your details">
+        {seo}
+        <p className="mt-3 text-lg text-navy-900/80">
+          Lumine now checks and approves your {kind === "distributor" ? "distributor" : "sales rep"} account. Once that's done, sign in with the email or phone number you just gave us.
+        </p>
+        <p className="mt-4 text-navy-900/80">
+          Want to know where it's up to? Call <a className="link whitespace-nowrap" href="tel:+2347031102978">+234 703 110 2978</a>.
+        </p>
+        <div className="mt-7 flex flex-wrap gap-3">
+          <Button to="/catalog">Look around the shop</Button>
+          <Button to="/login" variant="outline">Sign in</Button>
         </div>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell title="Open an account" wide>
+      {seo}
+      {referralCode && (
+        <Notice tone="success" icon="handshake" className="mt-5">
+          You were invited by someone who works with Lumine. We'll connect your account to them.
+        </Notice>
       )}
 
-      <div className="flex gap-2 mb-6">
-        {[
-          { value: "customer", label: "Customer" },
-          { value: "sales_rep", label: "Sales Rep" },
-          { value: "distributor", label: "Distributor" },
-        ].map((k) => (
-          <button
-            key={k.value}
-            type="button"
-            onClick={() => setKind(k.value)}
-            className={`flex-1 text-sm font-semibold py-2.5 rounded-md border transition-colors ${
-              kind === k.value
-                ? "bg-navy-800 text-cream-50 border-navy-800"
-                : "bg-white text-navy-900/70 border-navy-900/15"
-            }`}
-          >
-            {k.label}
-          </button>
-        ))}
-      </div>
+      <Segmented
+        label="Kind of account"
+        className="w-full mt-6"
+        value={kind}
+        onChange={setKind}
+        options={Object.entries(KINDS).map(([value, k]) => ({ value, label: k.label }))}
+      />
+      <p className="mt-3 text-navy-900/80" aria-live="polite">{KINDS[kind].text}</p>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <Field label="Full name">
-          <input required value={form.fullName} onChange={update("fullName")} className="input" />
-        </Field>
-        <Field label={kind === "customer" ? "Email (optional)" : "Email"}>
-          <input
-            type="email"
-            required={kind !== "customer"}
-            value={form.email}
-            onChange={update("email")}
-            className="input"
-          />
-        </Field>
-        <Field label="Phone">
-          <input required value={form.phone} onChange={update("phone")} className="input" placeholder="08012345678" />
-        </Field>
-        <Field label="Password">
-          <PasswordInput required minLength={8} value={form.password} onChange={update("password")} />
-        </Field>
-        <Field label="State">
-          <select value={form.state} onChange={updateState} className="input">
-            {NIGERIAN_STATES.map((s) => (
-              <option key={s} value={s}>{s}</option>
-            ))}
-          </select>
-        </Field>
-        <Field label="Local Government Area">
-          <select value={form.localGovernment} onChange={update("localGovernment")} className="input">
-            {(STATE_LGAS[form.state] || []).map((lga) => (
-              <option key={lga} value={lga}>{lga}</option>
-            ))}
-          </select>
-        </Field>
-
-        {kind === "customer" ? (
-          <>
-           <Field label="Business name">
-            <input required value={form.businessName} onChange={update("businessName")} className="input" />
+      <form onSubmit={submit} className="mt-7">
+        <h2 className="text-2xl">About you</h2>
+        <div className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5">
+          <Field label="Full name" className="sm:col-span-2">
+            {(p) => <input {...p} required value={form.fullName} onChange={set("fullName")} className="input" autoComplete="name" />}
           </Field>
-            <Field label="Customer type">
-              <select value={form.customerType} onChange={update("customerType")} className="input">
-                {CUSTOMER_TYPES.map((c) => (
-                  <option key={c.value} value={c.value}>{c.label}</option>
-                ))}
-              </select>
-            </Field>
-            <Field label="Delivery address">
-              <textarea required value={form.deliveryAddress} onChange={update("deliveryAddress")} className="input" rows={2} />
-            </Field>
-          </>
-        ) : kind === "sales_rep" ? (
-          <>
-            <Field label="Business name (optional)">
-              <input value={form.businessName} onChange={update("businessName")} className="input" />
-            </Field>
-            <Field label="Address">
-              <textarea required value={form.address} onChange={update("address")} className="input" rows={2} />
-            </Field>
-          </>
-        ) : (
-          <>
-            <Field label="Business name">
-              <input required value={form.businessName} onChange={update("businessName")} className="input" />
-            </Field>
-            <Field label="Address">
-              <textarea required value={form.address} onChange={update("address")} className="input" rows={2} />
-            </Field>
-          </>
-        )}
+          <Field label="Phone number" error={phoneError}>
+            {(p) => (
+              <input
+                {...p}
+                required
+                name="phone"
+                type="tel"
+                value={form.phone}
+                onChange={(e) => { set("phone")(e); setPhoneError(null); }}
+                className="input"
+                placeholder="08012345678"
+                autoComplete="tel"
+              />
+            )}
+          </Field>
+          <Field label="Email" optional={isCustomer}>
+            {(p) => <input {...p} type="email" required={!isCustomer} value={form.email} onChange={set("email")} className="input" autoComplete="email" />}
+          </Field>
+          <Field label="Password" hint="At least 8 characters." className="sm:col-span-2">
+            {(p) => <PasswordInput {...p} required minLength={8} value={form.password} onChange={set("password")} autoComplete="new-password" />}
+          </Field>
+        </div>
 
-        {kind !== "customer" && (
-          <p className="text-xs text-navy-900/70 bg-navy-900/5 rounded-md p-3">
-            {kind === "distributor" ? "Distributor" : "Sales rep"} accounts require admin approval before you can sign in.
-          </p>
-        )}
+        <h2 className="text-2xl mt-10">{isCustomer ? "Your business" : "Where you work"}</h2>
+        <div className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5">
+          <Field
+            label="Business name"
+            optional={kind === "sales_rep"}
+            hint={isCustomer ? "Buying for yourself? Use your own name." : undefined}
+            className={isCustomer ? "" : "sm:col-span-2"}
+          >
+            {(p) => <input {...p} required={kind !== "sales_rep"} value={form.businessName} onChange={set("businessName")} className="input" autoComplete="organization" />}
+          </Field>
+          {isCustomer && (
+            <Field label="Kind of business">
+              {(p) => (
+                <select {...p} value={form.customerType} onChange={set("customerType")} className="input">
+                  {CUSTOMER_TYPES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
+                </select>
+              )}
+            </Field>
+          )}
+          <PlaceFields
+            className="sm:col-span-2 grid sm:grid-cols-2 gap-x-4 gap-y-5"
+            state={form.state}
+            localGovernment={form.localGovernment}
+            onChange={(place) => setForm((f) => ({ ...f, ...place }))}
+          />
+          <Field label={isCustomer ? "Delivery address" : "Address"} hint={isCustomer ? "Where should we bring your yoghurt? Add a landmark if it helps." : undefined} className="sm:col-span-2">
+            {(p) => (
+              <textarea
+                {...p}
+                required
+                rows={2}
+                value={isCustomer ? form.deliveryAddress : form.address}
+                onChange={set(isCustomer ? "deliveryAddress" : "address")}
+                className="input !min-h-[88px]"
+                autoComplete="street-address"
+              />
+            )}
+          </Field>
+        </div>
 
-        {error && <p className="text-status-danger text-sm">{error}</p>}
-        {success && <p className="text-status-success text-sm">{success}</p>}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-gold-500 text-navy-900 font-bold text-sm py-3 rounded-md hover:bg-gold-700 transition-colors disabled:opacity-50"
-        >
-          {submitting ? "Creating account…" : "Create Account"}
-        </button>
+        {error && <Notice tone="danger" className="mt-6">{error}</Notice>}
+        <Button type="submit" size="lg" full loading={busy} className="mt-7">
+          {isCustomer ? "Open my account" : "Send for approval"}
+        </Button>
       </form>
 
-      <p className="text-sm text-navy-900/70 mt-6">
-        Already have an account?{" "}
-        <Link to="/login" className="text-navy-800 font-semibold underline">
-          Sign in
-        </Link>
+      <p className="mt-6 text-center text-[15px]">
+        Already have an account? <Link to="/login" state={{ from: nav?.from }} className="link">Sign in</Link>
       </p>
-    </div>
-  );
-}
-
-function Field({ label, children }) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="text-xs font-semibold text-navy-900/70 block mb-1">
-        {label}
-      </label>
-      {cloneElement(children, { id })}
-    </div>
+    </AuthShell>
   );
 }

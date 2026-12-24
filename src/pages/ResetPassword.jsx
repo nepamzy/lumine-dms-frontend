@@ -1,97 +1,67 @@
-import { useState, useId, cloneElement } from "react";
-import { useNavigate, useLocation, Link } from "react-router-dom";
+import { useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { afterSignIn } from "../utils/afterSignIn";
+import { apiErrorMessage } from "../utils/apiError";
+import AuthShell from "../components/AuthShell";
 import PasswordInput from "../components/PasswordInput";
 import Seo from "../components/Seo";
+import { Button, Field, Notice, useToast } from "../components/ui";
 
 export default function ResetPassword() {
-  const location = useLocation();
   const navigate = useNavigate();
+  const toast = useToast();
   const { completePasswordReset } = useAuth();
-  const resetToken = location.state?.resetToken;
-
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const resetToken = useLocation().state?.resetToken;
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [mismatch, setMismatch] = useState(false);
   const [error, setError] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const seo = <Seo title="Reset Password" description="Choose a new password for your account." path="/reset-password" />;
 
   if (!resetToken) {
     return (
-      <div className="max-w-sm mx-auto px-6 py-16 text-center">
-        <Seo title="Reset Password" description="Choose a new password for your account." path="/reset-password" />
-        <p className="text-navy-900/70 text-sm mb-4">This reset session is no longer valid.</p>
-        <Link to="/forgot-password" className="text-navy-800 font-semibold underline">
-          Start over
-        </Link>
-      </div>
+      <AuthShell title="Start again">
+        {seo}
+        <p className="mt-3 text-navy-900/80">This page only works right after you enter your code. Ask for a new code to carry on.</p>
+        <Button to="/forgot-password" size="lg" className="mt-7">Get a new code</Button>
+      </AuthShell>
     );
   }
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError(null);
-    if (newPassword !== confirmPassword) {
-      setError("Passwords don't match.");
+    if (password !== again) {
+      setMismatch(true);
       return;
     }
-    setSubmitting(true);
+    setBusy(true);
     try {
-      const user = await completePasswordReset(resetToken, newPassword);
-      const dest = user.role === "admin" ? "/admin" : user.role === "distributor" ? "/distributor" : "/catalog";
-      navigate(dest);
+      const signedIn = await completePasswordReset(resetToken, password);
+      toast("New password saved. You're signed in.");
+      navigate(afterSignIn(signedIn), { replace: true });
     } catch (err) {
-      setError(err.response?.data?.message || "Couldn't reset your password. Try requesting a new code.");
-    } finally {
-      setSubmitting(false);
+      setError(apiErrorMessage(err, "Couldn't save your new password. Try asking for a new code."));
+      setBusy(false);
     }
   };
 
   return (
-    <div className="max-w-sm mx-auto px-6 py-16">
-      <Seo title="Reset Password" description="Choose a new password for your account." path="/reset-password" />
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Set a new password</h1>
-      <p className="text-navy-900/70 text-sm mb-8">Your identity's confirmed — no need for your old password.</p>
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <Field label="New password">
-          <PasswordInput
-            required
-            minLength={8}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-          />
+    <AuthShell title="Choose a new password">
+      {seo}
+      <p className="mt-3 text-navy-900/80">You'll be signed in as soon as it's saved.</p>
+      <form onSubmit={submit} className="mt-7 flex flex-col gap-5">
+        <Field label="New password" hint="At least 8 characters.">
+          {(p) => <PasswordInput {...p} required minLength={8} value={password} onChange={(e) => { setPassword(e.target.value); setMismatch(false); }} autoComplete="new-password" />}
         </Field>
-        <Field label="Confirm new password">
-          <PasswordInput
-            required
-            minLength={8}
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-          />
+        <Field label="Type it again" error={mismatch ? "The two passwords aren't the same." : null}>
+          {(p) => <PasswordInput {...p} required minLength={8} value={again} onChange={(e) => { setAgain(e.target.value); setMismatch(false); }} autoComplete="new-password" />}
         </Field>
-
-        {error && <p className="text-status-danger text-sm">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-navy-800 text-cream-50 font-bold text-sm py-3 rounded-md hover:bg-gold-500 hover:text-navy-900 transition-colors disabled:opacity-50"
-        >
-          {submitting ? "Saving…" : "Reset Password & Sign In"}
-        </button>
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Button type="submit" size="lg" full loading={busy}>Save and sign in</Button>
       </form>
-    </div>
-  );
-}
-
-function Field({ label, children }) {
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="text-xs font-semibold text-navy-900/70 block mb-1">
-        {label}
-      </label>
-      {cloneElement(children, { id })}
-    </div>
+    </AuthShell>
   );
 }

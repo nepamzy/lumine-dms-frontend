@@ -1,60 +1,43 @@
 import { useEffect, useState } from "react";
-import { useNavigate, useLocation, Link } from "react-router-dom";
-import { verifyResetOtp, forgotPassword } from "../api/auth";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
+import { forgotPassword, verifyResetOtp } from "../api/auth";
+import { apiErrorMessage } from "../utils/apiError";
+import AuthShell from "../components/AuthShell";
 import OtpInput from "../components/OtpInput";
 import Seo from "../components/Seo";
+import { Button, Notice, useToast } from "../components/ui";
 
-const RESEND_COOLDOWN_SECONDS = 120;
-
-function formatCooldown(totalSeconds) {
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
-}
+const WAIT_SECONDS = 120;
+const clock = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
 export default function VerifyResetCode() {
-  const location = useLocation();
   const navigate = useNavigate();
-  const email = location.state?.email;
-
-  const [status, setStatus] = useState("idle"); // idle | verifying | success | error
+  const toast = useToast();
+  const email = useLocation().state?.email;
+  const [status, setStatus] = useState("idle");
   const [error, setError] = useState(null);
   const [resetKey, setResetKey] = useState(0);
   const [resending, setResending] = useState(false);
-  // A code was just sent the moment this page was reached (from
-  // ForgotPassword's submit) — the cooldown starts immediately, not only
-  // after the first manual resend.
-  const [secondsLeft, setSecondsLeft] = useState(RESEND_COOLDOWN_SECONDS);
+  // A code went out just before this page opened, so the wait starts now.
+  const [left, setLeft] = useState(WAIT_SECONDS);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
-    }, 1000);
-    return () => clearInterval(timer);
+    const t = setInterval(() => setLeft((s) => Math.max(0, s - 1)), 1000);
+    return () => clearInterval(t);
   }, []);
 
-  if (!email) {
-    return (
-      <div className="max-w-sm mx-auto px-6 py-16 text-center">
-        <Seo title="Verify Code" description="Enter the reset code sent to you." path="/verify-reset-code" />
-        <p className="text-navy-900/70 text-sm mb-4">Start by requesting a reset code first.</p>
-        <Link to="/forgot-password" className="text-navy-800 font-semibold underline">
-          Forgot password
-        </Link>
-      </div>
-    );
-  }
+  if (!email) return <Navigate to="/forgot-password" replace />;
 
-  const handleComplete = async (code) => {
+  const check = async (code) => {
     setError(null);
     setStatus("verifying");
     try {
       const resetToken = await verifyResetOtp(email, code);
       setStatus("success");
-      setTimeout(() => navigate("/reset-password", { state: { resetToken } }), 900);
+      setTimeout(() => navigate("/reset-password", { state: { resetToken }, replace: true }), 900);
     } catch (err) {
       setStatus("error");
-      setError(err.response?.data?.message || "Incorrect code. Try again.");
+      setError(apiErrorMessage(err, "That code isn't right. Try again."));
       setTimeout(() => {
         setStatus("idle");
         setResetKey((k) => k + 1);
@@ -62,48 +45,34 @@ export default function VerifyResetCode() {
     }
   };
 
-  const handleResend = async () => {
-    if (secondsLeft > 0) return;
+  const resend = async () => {
     setResending(true);
     setError(null);
     try {
       await forgotPassword(email);
       setResetKey((k) => k + 1);
-      setSecondsLeft(RESEND_COOLDOWN_SECONDS);
-    } catch {
-      setError("Couldn't resend the code. Try again shortly.");
+      setLeft(WAIT_SECONDS);
+      toast("New code sent");
+    } catch (err) {
+      setError(apiErrorMessage(err, "Couldn't send another code. Try again in a minute."));
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <div className="max-w-sm mx-auto px-6 py-16 text-center">
+    <AuthShell title="Enter your code">
       <Seo title="Verify Code" description="Enter the reset code sent to you." path="/verify-reset-code" />
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Enter your code</h1>
-      <p className="text-navy-900/70 text-sm mb-8">
-        We sent a 6-digit code to the email and phone on file for <strong>{email}</strong>.
+      <p className="mt-3 mb-7 text-navy-900/80 break-words">
+        If <strong>{email}</strong> has an account, a 6-digit code is on its way to the email and phone on it. It works for 10 minutes.
       </p>
-
-      <OtpInput status={status} onComplete={handleComplete} resetKey={resetKey} />
-
-      {status === "success" && (
-        <p className="text-status-success text-sm font-semibold mt-4">Code verified!</p>
-      )}
-      {error && <p className="text-status-danger text-sm mt-4">{error}</p>}
-
-      <button
-        type="button"
-        onClick={handleResend}
-        disabled={resending || secondsLeft > 0 || status === "verifying" || status === "success"}
-        className="text-navy-800 text-sm font-semibold underline mt-8 disabled:opacity-50 disabled:no-underline"
-      >
-        {resending
-          ? "Resending…"
-          : secondsLeft > 0
-          ? `Resend code in ${formatCooldown(secondsLeft)}`
-          : "Didn't get a code? Resend"}
-      </button>
-    </div>
+      <OtpInput status={status} onComplete={check} resetKey={resetKey} />
+      <p role="status" className="sr-only">{status === "verifying" ? "Checking the code" : status === "success" ? "Code accepted" : ""}</p>
+      {error && <Notice tone="danger" className="mt-5">{error}</Notice>}
+      <Button variant="outline" full className="mt-6" loading={resending} disabled={left > 0 || status === "verifying" || status === "success"} onClick={resend}>
+        {left > 0 ? <>Send another code in <span className="tnum">{clock(left)}</span></> : "Send another code"}
+      </Button>
+      <p className="mt-5 text-[15px] text-navy-900/75">Nothing there? Look in your spam folder, or call <a href="tel:+2347031102978" className="link whitespace-nowrap">+234 703 110 2978</a>.</p>
+    </AuthShell>
   );
 }

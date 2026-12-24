@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
     <!-- Google tag (gtag.js) — starts denied; CookieConsentPopup grants it -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-K439MM1R9Q"></script>
@@ -14,8 +14,12 @@
       gtag("consent", "default", { analytics_storage: "denied" });
       gtag("js", new Date());
       gtag("config", "G-K439MM1R9Q");
-      if (localStorage.getItem("lumine_cookie_consent") === "granted") {
-        gtag("consent", "update", { analytics_storage: "granted" });
+      try {
+        if (localStorage.getItem("lumine_cookie_consent") === "granted") {
+          gtag("consent", "update", { analytics_storage: "granted" });
+        }
+      } catch (e) {
+        // storage is blocked in some private windows: stay with "denied"
       }
     </script>
 
@@ -23,35 +27,36 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Lumine" />
 
-    <title>Lumine — One Brand. Many Flavours.</title>
+    <title>Vanilla yoghurt by the pack | Lumine</title>
     <meta
       name="description"
-      content="Lumine yoghurt from Bonchris Industry Nig. Ltd, Kaduna — Full Cream, Lite, and Sugar-Free, in 35cl, 50cl, and 1L packs. Order online with nationwide distributor delivery."
+      content="Lumine yoghurt from Bonchris Industry Nig. Ltd, Kaduna. Full Cream, Lite and Sugar Free, in 35cl, 50cl and 1 litre. Order online from a quarter pack, delivered across Nigeria."
     />
     <link rel="canonical" href="https://www.lummine.site/" />
-    <meta name="theme-color" content="#0A2D6F" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=2" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
+    <meta name="theme-color" content="#0A2357" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=3" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png?v=3" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=3" />
 
     <meta property="og:site_name" content="Lumine" />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Lumine — One Brand. Many Flavours." />
+    <meta property="og:title" content="Vanilla yoghurt by the pack | Lumine" />
     <meta
       property="og:description"
-      content="Lumine yoghurt from Bonchris Industry Nig. Ltd, Kaduna — Full Cream, Lite, and Sugar-Free, in 35cl, 50cl, and 1L packs."
+      content="Lumine yoghurt from Bonchris Industry Nig. Ltd, Kaduna. Full Cream, Lite and Sugar Free, in 35cl, 50cl and 1 litre."
     />
     <meta property="og:url" content="https://lumine-web-of44.onrender.com/" />
-    <meta property="og:image" content="https://lumine-web-of44.onrender.com/og-image.jpg" />
+    <meta property="og:image" content="https://lumine-web-of44.onrender.com/og-image.jpg?v=3" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Lumine — One Brand. Many Flavours." />
+    <meta name="twitter:title" content="Vanilla yoghurt by the pack | Lumine" />
     <meta
       name="twitter:description"
-      content="Lumine yoghurt from Bonchris Industry Nig. Ltd, Kaduna — Full Cream, Lite, and Sugar-Free, in 35cl, 50cl, and 1L packs."
+      content="Lumine yoghurt from Bonchris Industry Nig. Ltd, Kaduna. Full Cream, Lite and Sugar Free, in 35cl, 50cl and 1 litre."
     />
-    <meta name="twitter:image" content="https://lumine-web-of44.onrender.com/og-image.jpg" />
+    <meta name="twitter:image" content="https://lumine-web-of44.onrender.com/og-image.jpg?v=3" />
 
     <script type="application/ld+json">
       {
@@ -68,14 +73,20 @@
       }
     </script>
 
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Inter:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href="/src/assets/fonts/asap-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/src/assets/fonts/sansita-800.woff2" as="font" type="font/woff2" crossorigin />
+    <style>
+      /* Shown for the moment before the app itself has loaded. */
+      body { margin: 0; background: #f4f8fd; }
+      #boot { height: 100vh; display: flex; align-items: center; justify-content: center; }
+      #boot img { width: 84px; height: 84px; animation: boot 1.4s ease-in-out infinite; }
+      @keyframes boot { 50% { transform: scale(0.92); opacity: 0.7; } }
+      @media (prefers-reduced-motion: reduce) { #boot img { animation: none; } }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root"><div id="boot"><img src="/favicon.svg?v=3" alt="Lumine is opening" /></div></div>
+    <noscript>Lumine needs JavaScript to work. Please switch it on in your browser, or call +234 703 110 2978 to order.</noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

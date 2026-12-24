@@ -3,43 +3,71 @@ export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
     extend: {
+      // Colours are sampled from the Lumine label and bottle caps, so the site
+      // and the bottle on the shelf look like the same brand.
       colors: {
         navy: {
-          900: "#0A2D6F",
-          800: "#0A2D6F",
-          700: "#0F4DB8",
+          950: "#05143A",
+          900: "#0A2357", // label navy — text and dark surfaces
+          800: "#0A2357",
+          700: "#1746B8", // cap blue — links, active states
+          600: "#2C62DB",
+          100: "#DDE7F8",
+        },
+        // Cold fridge light: page background, borders, quiet fills.
+        frost: {
+          50: "#F4F8FD",
+          100: "#EAF2FB",
+          200: "#D7E5F4",
+          300: "#BDD2EA",
+          400: "#8FAFD3",
         },
         gold: {
-          500: "#F4B400",
-          700: "#C99000",
+          100: "#FFF4D1",
+          200: "#FFE7A0",
+          400: "#FFD152",
+          500: "#FFC42E", // price tickets and the main action
+          600: "#F0AD0A",
+          700: "#7A4D00", // gold as TEXT on a pale background (clears AA)
         },
-        green: {
-          500: "#2E9E44",
-          // Same hue as 500, darkened until text on white/cream clears WCAG
-          // AA's 4.5:1 (500 alone is only ~3.4:1) — use this whenever
-          // green is the actual TEXT color, not a background/accent.
-          700: "#257E36",
-        },
-        cream: {
-          50: "#F8F7F4",
-        },
+        lite: { 500: "#1B86DB", 700: "#0D5BA6", 900: "#083C70" },
+        leaf: { 500: "#1F8A43", 700: "#17652B", 900: "#0C451B" },
+        green: { 500: "#1F8A43", 700: "#17652B" },
+        cream: { 50: "#F4F8FD" },
         status: {
-          success: "#2E9E44",
-          warning: "#C77A2E",
-          danger: "#B23B3B",
+          success: "#17703A",
+          "success-soft": "#E2F4E9",
+          warning: "#8F5200",
+          "warning-soft": "#FFF1D6",
+          danger: "#B3261E",
+          "danger-soft": "#FDEBE9",
+          info: "#1746B8",
+          "info-soft": "#E5EEFD",
         },
       },
       fontFamily: {
-        display: ["Sora", "system-ui", "sans-serif"],
-        body: ["Inter", "system-ui", "sans-serif"],
+        display: ["Sansita", "Asap", "system-ui", "sans-serif"],
+        body: ["Asap", "system-ui", "sans-serif"],
       },
       borderRadius: {
-        card: "12px",
+        card: "16px",
+        ctl: "10px",
+        ticket: "4px",
       },
       boxShadow: {
-        card: "0 8px 24px rgba(15,33,71,0.08)",
+        // Only things that float above the page get a shadow.
+        card: "none",
+        float: "0 18px 50px -12px rgba(5,20,58,0.35)",
+        ticket: "0 1px 0 rgba(5,20,58,0.25), 0 4px 10px -4px rgba(5,20,58,0.35)",
       },
+      maxWidth: { page: "76rem" },
+      transitionTimingFunction: { cap: "cubic-bezier(0.2, 1.4, 0.4, 1)" },
     },
   },
-  plugins: [],
+  plugins: [
+    // wide: applies when the list itself has room for columns (it can sit next
+    // to a side panel on a big screen), so it looks at the .fits box around it
+    // and not at the screen.
+    ({ addVariant }) => addVariant("wide", "@container (min-width: 700px)"),
+  ],
 };

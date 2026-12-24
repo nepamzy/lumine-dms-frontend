@@ -1,5 +1,9 @@
 import { Link } from "react-router-dom";
 import nobsMark from "../assets/nobs-agent-mark.svg";
+import { useAuth } from "../context/AuthContext";
+import { homeFor } from "../utils/orderRules";
+import { Logo } from "./ui/Brand";
+import Icon from "./ui/Icon";
 
 // "Built by NOBS Agent" credit badge — colors and copy are the studio's
 // own brand snippet, kept exactly as supplied. The mark is a small SVG
@@ -30,121 +34,77 @@ function NobsAgentBadge() {
   );
 }
 
-export default function Footer() {
+const linkCls = "inline-block py-2.5 lg:py-1.5 text-white/85 hover:text-gold-500 transition-colors";
+
+function Column({ title, children, className = "" }) {
   return (
-    <footer className="bg-navy-800 text-cream-50/80">
-      <div className="max-w-6xl mx-auto px-6 py-14 grid gap-10 md:grid-cols-4">
-        {/* Brand */}
-        <div>
-          <div className="flex items-center gap-2 mb-4">
-            <span className="w-8 h-8 rounded-md bg-green-500 flex items-center justify-center font-display font-extrabold text-cream-50 text-sm">
-              L
-            </span>
-            <span className="font-display font-bold text-cream-50 text-lg">Lumine</span>
-          </div>
-          <p className="text-sm text-cream-50/60 leading-relaxed">
-            Premium yoghurt, delivered fresh across Nigeria. Quality you can trust.
-          </p>
+    <div className={className}>
+      <h2 className="text-lg text-white mb-2">{title}</h2>
+      <ul className="text-base">{children}</ul>
+    </div>
+  );
+}
+
+export default function Footer() {
+  const { user } = useAuth();
+  return (
+    <footer className="no-print mt-auto bg-navy-900 text-white">
+      <div className="shelf-lip" aria-hidden="true" />
+      <div className="max-w-page mx-auto px-5 sm:px-6 pt-12 pb-10 grid grid-cols-2 gap-x-5 gap-y-9 lg:gap-10 lg:grid-cols-[1.5fr_1fr_1fr_1.5fr]">
+        <div className="col-span-2 lg:col-span-1">
+          <Logo onDark size={52} />
+          <p className="mt-4 text-white/85 max-w-[17rem]">Vanilla yoghurt made in Kaduna, delivered by the pack across Nigeria.</p>
         </div>
 
-        {/* Quick Links */}
-        <div>
-          <h3 className="font-display font-bold text-cream-50 mb-4">Quick Links</h3>
-          <ul className="space-y-3 text-sm">
-            <li>
-              <Link to="/about" className="hover:text-gold-500 transition-colors">
-                About Us
-              </Link>
-            </li>
-            <li>
-              <Link to="/catalog" className="hover:text-gold-500 transition-colors">
-                Products
-              </Link>
-            </li>
-            <li>
-              <Link to="/contact" className="hover:text-gold-500 transition-colors">
-                Contact
-              </Link>
-            </li>
-            <li>
-              <Link to="/#faqs" className="hover:text-gold-500 transition-colors">
-                FAQs
-              </Link>
-            </li>
-          </ul>
-        </div>
+        <Column title="Shop">
+          <li><Link to="/catalog" className={linkCls}>All yoghurt</Link></li>
+          <li><Link to="/about" className={linkCls}>About Lumine</Link></li>
+          <li><Link to="/#faqs" className={linkCls}>Questions</Link></li>
+          <li><Link to="/contact" className={linkCls}>Contact</Link></li>
+        </Column>
 
-        {/* For Business */}
-        <div>
-          <h3 className="font-display font-bold text-cream-50 mb-4">For Business</h3>
-          <ul className="space-y-3 text-sm">
-            <li>
-              <Link to="/register?role=customer" className="hover:text-gold-500 transition-colors">
-                Become a Customer
-              </Link>
-            </li>
-            <li>
-              <Link to="/register?role=distributor" className="hover:text-gold-500 transition-colors">
-                Distributor Opportunities
-              </Link>
-            </li>
-            <li>
-              <Link to="/register?role=sales_rep" className="hover:text-gold-500 transition-colors">
-                Sales Rep Opportunities
-              </Link>
-            </li>
-            <li>
-              <Link to="/login" className="hover:text-gold-500 transition-colors">
-                Customer Login
-              </Link>
-            </li>
-            <li>
-              <Link to="/login" className="hover:text-gold-500 transition-colors">
-                Distributor Login
-              </Link>
-            </li>
-          </ul>
-        </div>
+        {user ? (
+          <Column title="Your account">
+            <li><Link to={homeFor(user)} className={linkCls}>{user.role === "customer" ? "My orders" : "Dashboard"}</Link></li>
+            <li><Link to="/profile" className={linkCls}>Account details</Link></li>
+            <li><Link to="/cart" className={linkCls}>Cart</Link></li>
+          </Column>
+        ) : (
+          <Column title="Work with us">
+            <li><Link to="/register?role=customer" className={linkCls}>Open an account</Link></li>
+            <li><Link to="/register?role=distributor" className={linkCls}>Become a distributor</Link></li>
+            <li><Link to="/register?role=sales_rep" className={linkCls}>Become a sales rep</Link></li>
+            <li><Link to="/login" className={linkCls}>Sign in</Link></li>
+          </Column>
+        )}
 
-        {/* Contact */}
-        <div>
-          <h3 className="font-display font-bold text-cream-50 mb-4">Contact</h3>
-          <ul className="space-y-3 text-sm">
-            <li className="flex items-start gap-2">
-              <span aria-hidden="true">📍</span>
-              <span>Eq, 15 Bida Road by Abeokuta Street, Kaduna North, Kaduna</span>
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true">📞</span>
-              <a href="tel:+2347031102978" className="hover:text-gold-500 transition-colors">
-                +234 703 110 2978
-              </a>
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true">📞</span>
-              <a href="tel:+2348060774734" className="hover:text-gold-500 transition-colors">
-                +234 806 077 4734
-              </a>
-            </li>
-            <li className="flex items-center gap-2">
-              <span aria-hidden="true">✉️</span>
-              <a
-                href="mailto:bonchrissupport@gmail.com"
-                className="hover:text-gold-500 transition-colors"
-              >
-                bonchrissupport@gmail.com
-              </a>
-            </li>
-          </ul>
-        </div>
+        <Column title="Reach us" className="col-span-2 lg:col-span-1">
+          <li className="flex gap-2.5 py-2.5 lg:py-1.5 text-white/85">
+            <Icon name="map-pin" size={20} className="mt-0.5 text-gold-500" />
+            <span>Eq, 15 Bida Road by Abeokuta Street, Kaduna North, Kaduna</span>
+          </li>
+          <li className="flex gap-2.5 items-center">
+            <Icon name="phone" size={20} className="text-gold-500" />
+            <a href="tel:+2347031102978" className={`${linkCls} tnum`}>+234 703 110 2978</a>
+          </li>
+          <li className="flex gap-2.5 items-center">
+            <Icon name="phone" size={20} className="text-gold-500" />
+            <a href="tel:+2348060774734" className={`${linkCls} tnum`}>+234 806 077 4734</a>
+          </li>
+          <li className="flex gap-2.5 items-center">
+            <Icon name="envelope-simple" size={20} className="text-gold-500" />
+            <a href="mailto:bonchrissupport@gmail.com" className={`${linkCls} break-all`}>bonchrissupport@gmail.com</a>
+          </li>
+        </Column>
       </div>
 
-      <div className="border-t border-white/10 py-5 px-6 text-center text-xs text-cream-50/60">
-        <p>© {new Date().getFullYear()} Lumine — a Bonchris Industry Nig. Ltd brand. All rights reserved.</p>
-        <div className="mt-4">
+      <div className="border-t border-white/15">
+        <div className="max-w-page mx-auto px-5 sm:px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-white/80 text-center sm:text-left">
+          <p>© {new Date().getFullYear()} Lumine, a Bonchris Industry Nig. Ltd brand. All rights reserved.</p>
           <NobsAgentBadge />
         </div>
       </div>
+      <div aria-hidden="true" style={{ height: "var(--tabbar)" }} className="bg-navy-900" />
     </footer>
   );
 }

@@ -1,431 +1,228 @@
-import { useEffect, useState } from "react";
-import { listProducts, getProduct, getProductVariants } from "../../api/products";
-import { createProduct, addBatch, setVariantAvailability, updateProduct, deleteProduct, updateBatchQuantity, deleteBatch } from "../../api/admin";
+import { useState } from "react";
+import { createProduct, deleteProduct, setVariantAvailability, updateProduct } from "../../api/admin";
+import { getProductVariants, listProducts } from "../../api/products";
+import useAction from "../../hooks/useAction";
+import useLoad from "../../hooks/useLoad";
+import { apiErrorMessage } from "../../utils/apiError";
+import { byFlavour, bySize, flavourOf, prettyName, sizeLabel } from "../../utils/flavours";
+import { naira } from "../../utils/naira";
+import { packsCount } from "../../utils/pricing";
+import { Button, EmptyState, Field, Icon, Modal, Notice, SectionTitle, Switch, useToast } from "../../components/ui";
+import Bottle from "../../components/shop/Bottle";
+import Loaded from "../../components/dash/Loaded";
+import ConfirmAction from "../../components/admin/ConfirmAction";
+import StockModal from "../../components/admin/StockModal";
+
+const LOW = 50; // same line the overview uses
 
 export default function Products() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [showAddProduct, setShowAddProduct] = useState(false);
-  const [batchTarget, setBatchTarget] = useState(null);
-  const [manageTarget, setManageTarget] = useState(null);
-  const [editTarget, setEditTarget] = useState(null);
-  const [sizesTarget, setSizesTarget] = useState(null);
-  const [togglingId, setTogglingId] = useState(null);
-  const [deletingId, setDeletingId] = useState(null);
-
-  const refresh = () => listProducts(true).then(setProducts);
-
-  useEffect(() => {
-    refresh().finally(() => setLoading(false));
-  }, []);
-
-  const toggleActive = async (product) => {
-    setTogglingId(product.id);
-    try {
-      await updateProduct(product.id, { isActive: !product.is_active });
-      await refresh();
-    } finally {
-      setTogglingId(null);
-    }
-  };
-
-  const removeProduct = async (product) => {
-    if (!window.confirm(`Permanently remove "${product.name}" from the catalog? Past orders that included it are unaffected, but it will disappear everywhere else.`)) {
-      return;
-    }
-    setDeletingId(product.id);
-    try {
-      await deleteProduct(product.id);
-      await refresh();
-    } finally {
-      setDeletingId(null);
-    }
-  };
+  const toast = useToast();
+  const products = useLoad(() => listProducts(true));
+  const [open, setOpen] = useState(null); // { what: add | edit | stock | delete, product }
+  const close = () => setOpen(null);
 
   return (
-    <div>
-      <div className="flex items-center justify-between mb-5">
-        <h2 className="font-display font-bold text-xl text-navy-900">Products</h2>
-        <button
-          onClick={() => setShowAddProduct(true)}
-          className="bg-gold-500 text-navy-900 font-bold text-xs px-4 py-2 rounded-md"
+    <section>
+      <SectionTitle title="Products" actions={<Button variant="outline" icon="plus" onClick={() => setOpen({ what: "add" })}>Add a product</Button>}>
+        Switch a size off when you've run out. Shoppers then see "Not available" and can ask when it's back.
+      </SectionTitle>
+      <Loaded from={products} rowClass="h-[340px]" empty={<EmptyState icon="package" title="No products yet" action={<Button onClick={() => setOpen({ what: "add" })}>Add a product</Button>} />}>
+        {(list) => (
+          <ul className="flex flex-col gap-5">
+            {[...list].sort(byFlavour).map((p) => <Product key={p.id} product={p} onOpen={(what) => setOpen({ what, product: p })} reload={products.reload} />)}
+          </ul>
+        )}
+      </Loaded>
+
+      {(open?.what === "add" || open?.what === "edit") && <ProductForm product={open.product} onSaved={products.reload} onClose={close} />}
+      {open?.what === "stock" && <StockModal product={open.product} onChanged={products.reload} onClose={close} />}
+      {open?.what === "delete" && (
+        <ConfirmAction
+          title={`Delete ${prettyName(open.product.name)}?`}
+          confirmLabel="Delete product"
+          danger
+          onConfirm={async () => {
+            await deleteProduct(open.product.id);
+            await products.reload();
+            toast(`${prettyName(open.product.name)} was deleted`);
+          }}
+          onClose={close}
         >
-          + Add Product
-        </button>
-      </div>
+          It leaves the shop for good, and you can't bring it back from here. Orders that already have it don't change. To take it out of the shop for a while, use its switch instead.
+        </ConfirmAction>
+      )}
+    </section>
+  );
+}
 
-      {loading ? (
-        <p className="text-navy-900/70">Loading…</p>
-      ) : (
-        <div className="bg-white rounded-card shadow-card overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-navy-900/5 text-navy-900/70 text-xs uppercase">
-              <tr>
-                <th className="text-left px-4 py-3">Product</th>
-                <th className="text-left px-4 py-3">SKU</th>
-                <th className="text-right px-4 py-3">Price</th>
-                <th className="text-right px-4 py-3">Stock</th>
-                <th className="text-left px-4 py-3">Status</th>
-                <th className="px-4 py-3"></th>
+function Product({ product, onOpen, reload }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const sizes = useLoad(() => getProductVariants(product.id), [product.id]);
+  const name = prettyName(product.name);
+  const on = product.is_active;
+  const stock = Number(product.total_stock);
+
+  const toggle = async (next) => {
+    setBusy(true);
+    try {
+      await updateProduct(product.id, { isActive: next });
+      await reload();
+      toast(next ? `${name} is back in the shop` : `${name} is out of the shop`);
+    } catch (err) {
+      toast(apiErrorMessage(err, "Couldn't change this. Please try again."), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="panel overflow-hidden sm:grid sm:grid-cols-[11rem_minmax(0,1fr)]">
+      <div className={`flex items-end justify-center pt-5 max-sm:h-40 ${on ? "" : "grayscale opacity-60"}`} style={{ background: flavourOf(product.name).tint }}>
+        <span className="sm:hidden"><Bottle name={product.name} size="50cl" cm="6.4px" alt="" /></span>
+        <span className="max-sm:hidden mb-7"><Bottle name={product.name} size="50cl" cm="14px" alt="" /></span>
+      </div>
+      <div className="p-4 sm:p-5 min-w-0">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h3 className="text-xl leading-tight break-words">{name}</h3>
+            <p className={`text-[15px] mt-0.5 ${stock < LOW ? "text-status-danger font-semibold" : "text-navy-900/70"}`}>{stock.toLocaleString()} bottles in stock</p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <span className="text-[15px] font-semibold">{on ? "In the shop" : "Out of the shop"}</span>
+            <Switch on={on} busy={busy} onChange={toggle} label={`${name} in the shop`} />
+          </div>
+        </div>
+
+        <div className="mt-3">
+          <Loaded from={sizes} rows={1} rowClass="h-36" empty={<Notice tone="warning">This product has no sizes yet, so shoppers can't see it. Sizes and prices can't be added from this page yet.</Notice>}>
+            {(list) => (
+              <>
+                <ul className="divide-y divide-frost-200 border-y border-frost-200">
+                  {[...list].sort(bySize).map((v) => <Size key={v.id} variant={v} product={product} setSizes={sizes.setData} />)}
+                </ul>
+                <Steps variants={[...list].sort(bySize)} />
+              </>
+            )}
+          </Loaded>
+        </div>
+
+        <div className="mt-3 flex flex-wrap gap-2.5">
+          <Button size="sm" variant="outline" icon="stack" className="!min-h-[44px]" onClick={() => onOpen("stock")}>Stock</Button>
+          <Button size="sm" variant="outline" icon="pencil-simple" className="!min-h-[44px]" onClick={() => onOpen("edit")}>Edit</Button>
+          <Button size="sm" variant="ghost" icon="trash" className="!min-h-[44px] !text-status-danger hover:!bg-status-danger-soft" onClick={() => onOpen("delete")}>Delete</Button>
+        </div>
+      </div>
+    </li>
+  );
+}
+
+function Size({ variant, product, setSizes }) {
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const on = variant.is_available !== false;
+  const what = `${prettyName(product.name)} ${sizeLabel(variant.size)}`;
+  const price = Number(variant.packPrice ?? variant.pack_price);
+
+  const toggle = async (next) => {
+    setBusy(true);
+    try {
+      const saved = await setVariantAvailability(product.id, variant.id, next);
+      setSizes((list) => list.map((x) => (x.id === variant.id ? { ...x, is_available: saved.is_available } : x)));
+      toast(next ? `${what} is available again` : `${what} now shows as not available`);
+    } catch (err) {
+      toast(apiErrorMessage(err, "Couldn't change this size. Please try again."), { tone: "error" });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <li className="flex items-center gap-4 py-2 sm:py-1.5">
+      <span className="font-bold w-14 sm:w-16">{sizeLabel(variant.size)}</span>
+      <span className="flex-1 min-w-0 sm:flex sm:items-baseline sm:justify-between sm:gap-4">
+        <span className={`block whitespace-nowrap ${on ? "" : "text-navy-900/70"}`}>
+          {price > 0 && <><span className="price text-lg">{naira(price)}</span> <span className="text-[15px] text-navy-900/70">a pack</span></>}
+        </span>
+        <span className={`block text-sm font-semibold ${on ? "text-status-success" : "text-status-danger"}`}>{on ? "Available" : "Not available"}</span>
+      </span>
+      <Switch on={on} busy={busy} onChange={toggle} label={`${what} available`} />
+    </li>
+  );
+}
+
+// What distributors pay, which depends on how many packs they order at once.
+function Steps({ variants }) {
+  const withSteps = variants.filter((v) => v.priceTiers?.length);
+  if (!withSteps.length) return null;
+  const steps = [...withSteps[0].priceTiers].sort((a, b) => Number(a.min_qty) - Number(b.min_qty));
+  const priceAt = (v, step) => v.priceTiers.find((t) => Number(t.min_qty) === Number(step.min_qty))?.price;
+  return (
+    <details className="group border-b border-frost-200">
+      <summary className="flex items-center gap-2 font-semibold text-[15px] text-navy-700 min-h-[48px] cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+        <Icon name="caret-right" size={17} className="transition-transform group-open:rotate-90" /> What distributors pay
+      </summary>
+      <div className="scroll-x pb-4">
+        <table className="w-full text-[15px]">
+          <thead>
+            <tr className="text-sm text-navy-900/70">
+              <th scope="col" className="text-left font-semibold py-1.5 pr-3">Packs in one order</th>
+              {withSteps.map((v) => <th key={v.id} scope="col" className="text-right font-semibold py-1.5 pl-3">{sizeLabel(v.size)}</th>)}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-frost-200 border-t border-frost-200">
+            {steps.map((s) => (
+              <tr key={s.min_qty}>
+                <th scope="row" className="text-left font-normal py-2 pr-3 whitespace-nowrap">{packsCount(s.min_qty)}{s.max_qty === null ? " or more" : ` to ${packsCount(s.max_qty)}`}</th>
+                {withSteps.map((v) => <td key={v.id} className="price text-right pl-3">{priceAt(v, s) ? naira(priceAt(v, s)) : ""}</td>)}
               </tr>
-            </thead>
-            <tbody>
-              {products.map((p) => (
-                <tr key={p.id} className={`border-t border-navy-900/5 ${!p.is_active ? "opacity-50" : ""}`}>
-                  <td className="px-4 py-3 font-medium text-navy-900">{p.name}</td>
-                  <td className="px-4 py-3 text-navy-900/70">{p.sku}</td>
-                  <td className="px-4 py-3 text-right">₦{Number(p.unit_price).toLocaleString()}</td>
-                  <td className="px-4 py-3 text-right">{p.total_stock}</td>
-                  <td className="px-4 py-3">
-                    <span className={`text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full ${p.is_active ? "bg-green-500/15 text-green-700" : "bg-status-danger/15 text-status-danger"}`}>
-                      {p.is_active ? "Active" : "Out of stock"}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
-                    <button
-                      onClick={() => setEditTarget(p)}
-                      className="text-navy-800 font-semibold text-xs underline mr-3"
-                    >
-                      Edit
-                    </button>
-                    <button
-                      onClick={() => setSizesTarget(p)}
-                      className="text-navy-800 font-semibold text-xs underline mr-3"
-                    >
-                      Sizes
-                    </button>
-                    <button
-                      onClick={() => setBatchTarget(p)}
-                      className="text-navy-800 font-semibold text-xs underline mr-3"
-                    >
-                      + Add Batch
-                    </button>
-                    <button
-                      onClick={() => setManageTarget(p)}
-                      className="text-navy-800 font-semibold text-xs underline mr-3"
-                    >
-                      Manage Batches
-                    </button>
-                    <button
-                      disabled={togglingId === p.id}
-                      onClick={() => toggleActive(p)}
-                      className="text-status-danger font-semibold text-xs underline disabled:opacity-50 mr-3"
-                    >
-                      {p.is_active ? "Mark Out of Stock" : "Reactivate"}
-                    </button>
-                    <button
-                      disabled={deletingId === p.id}
-                      onClick={() => removeProduct(p)}
-                      className="text-status-danger font-semibold text-xs underline disabled:opacity-50"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {showAddProduct && (
-        <AddProductModal onClose={() => setShowAddProduct(false)} onSaved={refresh} />
-      )}
-      {editTarget && (
-        <EditProductModal product={editTarget} onClose={() => setEditTarget(null)} onSaved={refresh} />
-      )}
-      {sizesTarget && (
-        <SizesModal product={sizesTarget} onClose={() => setSizesTarget(null)} />
-      )}
-      {batchTarget && (
-        <AddBatchModal product={batchTarget} onClose={() => setBatchTarget(null)} onSaved={refresh} />
-      )}
-      {manageTarget && (
-        <ManageBatchesModal product={manageTarget} onClose={() => setManageTarget(null)} onSaved={refresh} />
-      )}
-    </div>
-  );
-}
-
-function Modal({ title, onClose, children }) {
-  return (
-    <div className="fixed inset-0 bg-navy-900/40 flex items-center justify-center p-6 z-50">
-      <div className="bg-white rounded-card p-6 w-full max-w-sm">
-        <h3 className="font-display font-bold text-lg text-navy-900 mb-4">{title}</h3>
-        {children}
-        <button onClick={onClose} className="text-xs text-navy-900/70 mt-3 underline">
-          Cancel
-        </button>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </div>
+    </details>
   );
 }
 
-// Per-size on/off. A size switched off shows shoppers "Not available — get in
-// touch with the team to know when it will be" and can't be ordered.
-function SizesModal({ product, onClose }) {
-  const [variants, setVariants] = useState(null);
-  const [busyId, setBusyId] = useState(null);
-  const [error, setError] = useState(null);
-
-  useEffect(() => {
-    getProductVariants(product.id).then(setVariants).catch(() => setError("Couldn't load sizes."));
-  }, [product.id]);
-
-  const toggle = async (v) => {
-    setBusyId(v.id);
-    setError(null);
-    try {
-      const updated = await setVariantAvailability(product.id, v.id, !(v.is_available !== false));
-      setVariants((list) => list.map((x) => (x.id === v.id ? { ...x, is_available: updated.is_available } : x)));
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't update this size.");
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  return (
-    <Modal title={`${product.name} — sizes`} onClose={onClose}>
-      <p className="text-xs text-navy-900/70 mb-3">
-        Switch a size off when it isn't available. Shoppers will see "Not available — get in touch with the team to know when it will be."
-      </p>
-      {!variants && !error && <p className="text-sm text-navy-900/70">Loading…</p>}
-      <div className="flex flex-col gap-2">
-        {variants?.map((v) => {
-          const on = v.is_available !== false;
-          return (
-            <div key={v.id} className="flex items-center justify-between border border-navy-900/10 rounded-md px-3 py-2">
-              <div>
-                <p className="font-semibold text-navy-900 text-sm">{v.size}</p>
-                <p className={`text-[11px] font-bold uppercase tracking-wide ${on ? "text-green-700" : "text-status-danger"}`}>
-                  {on ? "Available" : "Not available"}
-                </p>
-              </div>
-              <button
-                disabled={busyId === v.id}
-                onClick={() => toggle(v)}
-                className={`text-xs font-bold px-3 py-1.5 rounded-md disabled:opacity-50 ${
-                  on ? "bg-status-danger text-white" : "bg-green-600 text-white"
-                }`}
-              >
-                {busyId === v.id ? "…" : on ? "Turn off" : "Turn on"}
-              </button>
-            </div>
-          );
-        })}
-      </div>
-      {error && <p className="text-status-danger text-xs mt-2">{error}</p>}
-    </Modal>
-  );
-}
-
-function AddProductModal({ onClose, onSaved }) {
-  const [form, setForm] = useState({ name: "", sku: "", category: "Yoghurt", unitPrice: "" });
-  const [error, setError] = useState(null);
-  const [saving, setSaving] = useState(false);
-
+function ProductForm({ product, onSaved, onClose }) {
+  const toast = useToast();
+  const [form, setForm] = useState({ name: product?.name || "", sku: product?.sku || "", category: product ? product.category || "" : "Yoghurt" });
+  const { busy, error, run } = useAction();
+  const set = (key) => (e) => setForm((f) => ({ ...f, [key]: e.target.value }));
   const submit = async (e) => {
     e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      await createProduct({ ...form, unitPrice: Number(form.unitPrice) });
-      onSaved();
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't create product.");
-      setSaving(false);
-    }
+    const name = form.name.trim();
+    const ok = await run(async () => {
+      if (product) await updateProduct(product.id, { name, category: form.category.trim() });
+      // The server asks for a price here but never charges it: what people pay
+      // is set on each size.
+      else await createProduct({ name, sku: form.sku.trim(), category: form.category.trim(), unitPrice: 0 });
+      await onSaved();
+    }, "Couldn't save this product. Please try again.");
+    if (!ok) return;
+    toast(product ? "Changes saved" : `${prettyName(name)} was added`);
+    onClose();
   };
 
   return (
-    <Modal title="Add Product" onClose={onClose}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <input required placeholder="Name (e.g. Strawberry Yoghurt)" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <input required placeholder="SKU" className="input" value={form.sku} onChange={(e) => setForm({ ...form, sku: e.target.value })} />
-        <input placeholder="Category" className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-        <input required type="number" min="0" step="0.01" placeholder="Unit price (₦)" className="input" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} />
-        {error && <p className="text-status-danger text-xs">{error}</p>}
-        <button disabled={saving} className="bg-navy-800 text-cream-50 font-bold text-sm py-2.5 rounded-md">
-          {saving ? "Saving…" : "Save Product"}
-        </button>
-      </form>
-    </Modal>
-  );
-}
-
-function EditProductModal({ product, onClose, onSaved }) {
-  const [form, setForm] = useState({
-    name: product.name,
-    category: product.category || "",
-    unitPrice: product.unit_price,
-  });
-  const [error, setError] = useState(null);
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      await updateProduct(product.id, { ...form, unitPrice: Number(form.unitPrice) });
-      onSaved();
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't update product.");
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal title={`Edit — ${product.name}`} onClose={onClose}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <input required placeholder="Name" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
-        <input placeholder="Category" className="input" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} />
-        <input required type="number" min="0" step="0.01" placeholder="Unit price (₦)" className="input" value={form.unitPrice} onChange={(e) => setForm({ ...form, unitPrice: e.target.value })} />
-        {error && <p className="text-status-danger text-xs">{error}</p>}
-        <button disabled={saving} className="bg-navy-800 text-cream-50 font-bold text-sm py-2.5 rounded-md">
-          {saving ? "Saving…" : "Save Changes"}
-        </button>
-      </form>
-    </Modal>
-  );
-}
-
-function ManageBatchesModal({ product, onClose, onSaved }) {
-  const [batches, setBatches] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [drafts, setDrafts] = useState({}); // batchId -> input value while editing
-  const [savingId, setSavingId] = useState(null);
-  const [error, setError] = useState(null);
-
-  const load = () =>
-    getProduct(product.id).then((data) => {
-      setBatches(data.batches || []);
-      const nextDrafts = {};
-      (data.batches || []).forEach((b) => {
-        nextDrafts[b.id] = b.quantity_on_hand;
-      });
-      setDrafts(nextDrafts);
-    });
-
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, []);
-
-  const saveQuantity = async (batchId) => {
-    setError(null);
-    setSavingId(batchId);
-    try {
-      await updateBatchQuantity(product.id, batchId, Number(drafts[batchId]));
-      await load();
-      onSaved();
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't update quantity.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  const removeBatch = async (batchId, quantityOnHand) => {
-    const warning =
-      Number(quantityOnHand) > 0
-        ? `This batch still has ${quantityOnHand} bottles in stock — deleting it removes that stock permanently. Continue?`
-        : "Delete this batch? This can't be undone.";
-    if (!window.confirm(warning)) return;
-    setError(null);
-    setSavingId(batchId);
-    try {
-      await deleteBatch(product.id, batchId);
-      await load();
-      onSaved();
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't delete batch.");
-    } finally {
-      setSavingId(null);
-    }
-  };
-
-  return (
-    <Modal title={`Batches — ${product.name}`} onClose={onClose}>
-      {loading ? (
-        <p className="text-xs text-navy-900/70">Loading…</p>
-      ) : batches.length === 0 ? (
-        <p className="text-xs text-navy-900/70">No batches yet — use "Add Batch" first.</p>
-      ) : (
-        <div className="flex flex-col gap-3 max-h-80 overflow-y-auto">
-          {batches.map((b) => (
-            <div key={b.id} className="border border-navy-900/10 rounded-md p-3">
-              <div className="flex items-center justify-between mb-2">
-                <span className="text-xs font-semibold text-navy-900">{b.batch_number}</span>
-                <span className="text-[10px] text-navy-900/40">
-                  Expires {new Date(b.expiry_date).toLocaleDateString()}
-                </span>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min="0"
-                  className="input flex-1"
-                  value={drafts[b.id] ?? ""}
-                  onChange={(e) => setDrafts({ ...drafts, [b.id]: e.target.value })}
-                />
-                <button
-                  disabled={savingId === b.id}
-                  onClick={() => saveQuantity(b.id)}
-                  className="bg-navy-800 text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50"
-                >
-                  Save
-                </button>
-                <button
-                  disabled={savingId === b.id}
-                  onClick={() => removeBatch(b.id, b.quantity_on_hand)}
-                  title="Delete batch"
-                  className="text-status-danger font-semibold text-xs underline disabled:opacity-30"
-                >
-                  Delete
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-      {error && <p className="text-status-danger text-xs mt-3">{error}</p>}
-    </Modal>
-  );
-}
-
-function AddBatchModal({ product, onClose, onSaved }) {
-  const [form, setForm] = useState({ batchNumber: "", quantity: "", expiryDate: "" });
-  const [error, setError] = useState(null);
-  const [saving, setSaving] = useState(false);
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    try {
-      await addBatch(product.id, { ...form, quantity: Number(form.quantity) });
-      onSaved();
-      onClose();
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't add batch.");
-      setSaving(false);
-    }
-  };
-
-  return (
-    <Modal title={`Add Batch — ${product.name}`} onClose={onClose}>
-      <form onSubmit={submit} className="flex flex-col gap-3">
-        <input required placeholder="Batch number" className="input" value={form.batchNumber} onChange={(e) => setForm({ ...form, batchNumber: e.target.value })} />
-        <input required type="number" min="1" placeholder="Quantity" className="input" value={form.quantity} onChange={(e) => setForm({ ...form, quantity: e.target.value })} />
-        <label className="text-xs font-semibold text-navy-900/70 -mb-2">Expiry date</label>
-        <input required type="date" className="input" value={form.expiryDate} onChange={(e) => setForm({ ...form, expiryDate: e.target.value })} />
-        {error && <p className="text-status-danger text-xs">{error}</p>}
-        <button disabled={saving} className="bg-navy-800 text-cream-50 font-bold text-sm py-2.5 rounded-md">
-          {saving ? "Saving…" : "Add Batch"}
-        </button>
+    <Modal
+      title={product ? `Edit ${prettyName(product.name)}` : "Add a product"}
+      onClose={onClose}
+      dismissible={!busy}
+      footer={<Button full type="submit" form="product-form" loading={busy}>{product ? "Save changes" : "Add product"}</Button>}
+    >
+      <form id="product-form" onSubmit={submit} className="flex flex-col gap-4">
+        {!product && <Notice>A new product stays hidden from shoppers until its sizes and prices are set up, and that can't be done from this page yet.</Notice>}
+        <Field label="Name" hint="The bottle picture and colours follow the name: Full Cream, Lite or Sugar Free.">
+          {(p) => <input {...p} required value={form.name} onChange={set("name")} className="input" autoComplete="off" />}
+        </Field>
+        {!product && (
+          <Field label="Product code" hint="Your own short code, for example FC. No two products can share one.">
+            {(p) => <input {...p} required value={form.sku} onChange={set("sku")} className="input" autoComplete="off" />}
+          </Field>
+        )}
+        <Field label="Category" optional>{(p) => <input {...p} value={form.category} onChange={set("category")} className="input" autoComplete="off" />}</Field>
+        {error && <Notice tone="danger">{error}</Notice>}
       </form>
     </Modal>
   );

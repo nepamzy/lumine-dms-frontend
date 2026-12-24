@@ -1,14 +1,29 @@
 import api, { setAccessToken } from "./client";
+import { localPhone } from "../utils/phone";
 
 export async function register(payload) {
   const { data } = await api.post("/auth/register", payload);
   return data.data;
 }
 
-export async function login(email, password) {
+async function signIn(email, password) {
   const { data } = await api.post("/auth/login", { email, password });
   setAccessToken(data.data.accessToken);
   return data.data.user;
+}
+
+// Phones add a space after a suggestion and capitals to the first letter, and
+// people write their number in different ways. None of that is a wrong password.
+export async function login(emailOrPhone, password) {
+  const typed = String(emailOrPhone).trim();
+  if (typed.includes("@")) return signIn(typed.toLowerCase(), password);
+  try {
+    return await signIn(typed, password);
+  } catch (err) {
+    const local = localPhone(typed);
+    if (err.response?.status !== 401 || local === typed) throw err;
+    return signIn(local, password);
+  }
 }
 
 export async function refreshSession() {

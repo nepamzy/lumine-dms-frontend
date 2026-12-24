@@ -1,87 +1,131 @@
-import { useEffect, useState } from "react";
-import ProductCard from "../components/ProductCard";
-import { listProducts } from "../api/products";
-import { useCart } from "../context/CartContext";
-import { useNavigate, useSearchParams, Link } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useCart } from "../context/CartContext";
+import { useShop, useFreshCart } from "../hooks/useShop";
+import { useUrlState } from "../hooks/useUrlState";
 import Seo from "../components/Seo";
+import OrderingFor from "../components/shop/OrderingFor";
+import OrderSteps from "../components/shop/OrderSteps";
+import QuickOrder from "../components/shop/QuickOrder";
+import Shelf, { ShelfSkeleton } from "../components/shop/Shelf";
+import StickyBar from "../components/shop/StickyBar";
+import { Button, EmptyState, Notice, PageTitle, Segmented, useToast } from "../components/ui";
+import { isSalesRep } from "../utils/orderRules";
+
+const VIEWS = [
+  { value: "shelf", label: "Shelves", icon: "stack" },
+  { value: "list", label: "Quick order", icon: "list-bullets" },
+];
 
 export default function Catalog() {
-  const [products, setProducts] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
-  const { addItem, forCustomer, setForCustomer } = useCart();
   const { user } = useAuth();
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const { ready, items, total, totalPacksInCart, forCustomer, setForCustomer } = useCart();
+  const shop = useShop();
+  const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [view, setView] = useUrlState("view", "shelf", ["shelf", "list"]);
+  useFreshCart();
 
+  // Opened from a dashboard's "order for this person" link.
   useEffect(() => {
-    const customerId = searchParams.get("forCustomer");
-    const customerName = searchParams.get("forCustomerName");
-    const kind = searchParams.get("forKind") || "customer";
-    if (customerId && customerName) {
-      setForCustomer({ id: customerId, name: customerName, kind });
-    }
+    if (!ready) return;
+    const id = searchParams.get("forCustomer");
+    const name = searchParams.get("forCustomerName");
+    if (!id || !name) return;
+    setForCustomer({ id, name, kind: searchParams.get("forKind") || "customer" });
+    // Read once, then dropped from the address, so refreshing the page can't
+    // switch back to this person after the order was changed to somebody else.
+    setSearchParams(
+      (prev) => {
+        const next = new URLSearchParams(prev);
+        ["forCustomer", "forCustomerName", "forKind"].forEach((k) => next.delete(k));
+        return next;
+      },
+      { replace: true }
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ready]);
 
-  useEffect(() => {
-    listProducts()
-      .then(setProducts)
-      .catch(() => setError("Couldn't load the catalog right now. Please try again shortly."))
-      .finally(() => setLoading(false));
-  }, []);
-
-  const isSalesRep = user?.role === "distributor" && user?.distributor_type === "sales_rep";
-
-  const handleAdd = (variant, productName, quantity) => {
-    if (!user) {
-      navigate("/login");
-      return;
-    }
-    addItem(variant, productName, quantity);
+  const addAll = (lines) => {
+    const ok = lines.every((l) => shop.add(l.variant, l.productName, l.quantity, { quiet: true }));
+    if (ok) toast(`Added ${lines.length} ${lines.length === 1 ? "kind" : "kinds"} of yoghurt`, { action: { label: "View cart", to: "/cart" } });
+    return ok;
   };
 
+  const { products, error, loading } = shop;
+  const savedOn = shop.savedAt ? new Date(shop.savedAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" }) : null;
+
   return (
-    <div className="max-w-6xl mx-auto px-6 py-12">
+    <div className="max-w-page mx-auto px-3 sm:px-6 py-7 sm:py-10">
       <Seo
-        title="Catalog"
-        description="Browse Lumine's full range of Full Cream, Lite, and Sugar-Free yoghurt in 35cl, 50cl, and 1L packs. Order online today."
+        title="Shop yoghurt"
+        description="Order Lumine Full Cream, Lite and Sugar Free vanilla yoghurt in 35cl, 50cl and 1 litre, from a quarter pack. Delivered across Nigeria."
         path="/catalog"
       />
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Product Catalog</h1>
-     <p className="text-navy-900/70 text-sm mb-8">
-        3 flavours, all batch and expiry tracked for freshness.
-      </p>
+      <PageTitle
+        title="Shop yoghurt"
+        className="px-1 sm:px-0"
+        actions={<Segmented label="How to show the shop" options={VIEWS} value={view} onChange={setView} />}
+      >
+        {view === "list" ? "Set how many packs of each, then add them all together." : "Tap a bottle to choose how many."}
+      </PageTitle>
 
-      {forCustomer && (
-        <div className="bg-gold-500/15 text-gold-700 rounded-md px-4 py-3 mb-6 text-sm font-semibold flex items-center justify-between">
-          <span>{forCustomer.kind === "distributor" ? `Placing a restock order for ${forCustomer.name}` : `Ordering on behalf of ${forCustomer.name}`}</span>
-          <Link to="/cart" className="underline">View cart</Link>
-        </div>
-      )}
-
-      {isSalesRep && !forCustomer && (
-        <div className="bg-navy-900/5 text-navy-900/70 rounded-md px-4 py-3 mb-6 text-sm">
-          Browsing for your own order. To order on behalf of a customer instead, pick one from your{" "}
-          <Link to="/distributor" className="underline font-semibold">
-            dashboard's Place Order tab
-          </Link>.
-        </div>
-      )}
-
-      {loading && <p className="text-navy-900/70">Loading products…</p>}
-      {error && <p className="text-status-danger">{error}</p>}
-
-      {!loading && !error && products.length === 0 && (
-        <p className="text-navy-900/70">No products are available right now.</p>
-      )}
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-        {products.map((product) => (
-          <ProductCard key={product.id} product={product} onAdd={handleAdd} />
-        ))}
+      <div className="flex flex-col gap-3 mb-4 empty:hidden">
+        <OrderingFor />
+        {shop.needsBuyer && (
+          <Notice tone="info" title="You're looking at the shop as admin">
+            To book an order for a distributor, go to <Link to="/admin?tab=distributors" className="link">Distributors</Link> and choose Book order.
+          </Notice>
+        )}
+        {isSalesRep(user) && !forCustomer && (
+          <Notice tone="info">
+            This is for your own order. To order for a customer, pick them under <Link to="/distributor?tab=place-order" className="link">Place order</Link> on your dashboard.
+          </Notice>
+        )}
+        {error && products && (
+          <Notice tone="warning" icon="wifi-slash" title={navigator.onLine === false ? "Prices from your last visit" : "We can't reach Lumine right now"} action={<Button size="sm" variant="outline" onClick={shop.reload} loading={loading}>Try again</Button>}>
+            This phone or computer saved them on {savedOn}. Your order will use today's prices.
+          </Notice>
+        )}
+        {shop.isDistributor && products && <OrderSteps products={products} totalPacks={totalPacksInCart} />}
       </div>
+
+      {!products && error && (
+        <EmptyState icon="wifi-slash" title="The shop didn't load" action={<Button onClick={shop.reload} loading={loading} icon="arrows-clockwise">Try again</Button>}>
+          We can't reach Lumine right now. Check your internet connection and try again.
+        </EmptyState>
+      )}
+
+      {!products && !error && (
+        <div className="flex flex-col gap-4">
+          <ShelfSkeleton />
+          <ShelfSkeleton />
+        </div>
+      )}
+
+      {products && products.length === 0 && (
+        <EmptyState icon="storefront" title="Nothing on the shelves right now" action={<Button to="/contact">Contact us</Button>}>
+          Get in touch with the team to know when stock is back.
+        </EmptyState>
+      )}
+
+      {products && products.length > 0 && (view === "list" ? (
+        <QuickOrder products={products} isDistributor={shop.isDistributor} packsInCart={totalPacksInCart} onAddAll={addAll} />
+      ) : (
+        <div className="flex flex-col gap-3 sm:gap-4">
+          {products.filter((p) => p.variants.length > 0).map((p, i) => (
+            <Shelf key={p.id} product={p} isDistributor={shop.isDistributor} totalPacks={totalPacksInCart} cartPacks={shop.cartPacks} onPick={shop.onPick} eager={i === 0} />
+          ))}
+        </div>
+      ))}
+
+      {view === "shelf" && items.length > 0 && (
+        <StickyBar total={total} packs={totalPacksInCart} className="lg:hidden">
+          <Button to="/cart">View cart</Button>
+        </StickyBar>
+      )}
+      {shop.sheet}
     </div>
   );
 }

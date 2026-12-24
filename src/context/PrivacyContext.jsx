@@ -1,4 +1,5 @@
 import { createContext, useContext, useState, useCallback, useMemo } from "react";
+import { naira } from "../utils/naira";
 
 const STORAGE_KEY = "lumine_hide_money";
 const PrivacyContext = createContext({ hidden: false, toggle: () => {} });
@@ -42,5 +43,5 @@ export const MASK = "••••••";
 // For places that need a plain string (template literals, props like value=).
 export function useMoney() {
   const { hidden } = usePrivacy();
-  return (n) => (hidden ? `₦${MASK}` : `₦${Number(n ?? 0).toLocaleString()}`);
+  return (n) => (hidden ? `₦${MASK}` : naira(n));
 }

@@ -1,629 +1,386 @@
-import { useEffect, useState } from "react";
-import { useParams, useSearchParams, useNavigate, useLocation, Link } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { getOrder, confirmTransport, confirmReceived, verifyPayment, cancelOrder, editOrderItems, recordOrderShortfall } from "../api/orders";
+import { cancelOrder, confirmReceived, confirmTransport, getOrder } from "../api/orders";
 import { deleteOrder } from "../api/admin";
-import { quarterPackUnits, packLabelFor } from "../utils/packSizes";
-import OrderStatusStepper from "../components/OrderStatusStepper";
-import PaymentPanel from "../components/PaymentPanel";
+import useAutoRefresh from "../hooks/useAutoRefresh";
+import { useOrderAgain } from "../hooks/useOrderAgain";
+import { usePaystackReturn } from "../hooks/usePaystackReturn";
+import { apiErrorMessage } from "../utils/apiError";
+import { dayTime } from "../utils/dates";
+import { homeFor, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS } from "../utils/orderRules";
+import { assignedLabel, buyerRoleLabel, isPersonalOrder } from "../utils/roleLabels";
+import { groupOrderItems, lineFromOrderItem, packsText } from "../utils/pricing";
+import { Button, ConfirmModal, EmptyState, IconButton, Icon, Notice, SectionTitle, Skeleton, SkeletonRows, useToast } from "../components/ui";
 import Money from "../components/Money";
-import { buyerRoleLabel, isPersonalOrder, assignedLabel } from "../utils/roleLabels";
+import OrderTracker from "../components/order/OrderTracker";
+import PaymentPanel from "../components/order/PaymentPanel";
+import EditItems from "../components/order/EditItems";
+import ItemRow from "../components/order/ItemRow";
+import { RecordShortfall, ShortfallList } from "../components/order/Shortfall";
 
 export default function OrderDetail() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [searchParams, setSearchParams] = useSearchParams();
   const location = useLocation();
+  const toast = useToast();
+  const [searchParams] = useSearchParams();
   const [order, setOrder] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState(false);
-  const [verifying, setVerifying] = useState(false);
-  const [verifyMessage, setVerifyMessage] = useState(null);
+  const [failed, setFailed] = useState(null); // null | "missing" | message
   const [editing, setEditing] = useState(false);
-  const [draftItems, setDraftItems] = useState([]); // [{ variantId, size, productName, quantity }]
-  const [editError, setEditError] = useState(null);
-  const [shortfalling, setShortfalling] = useState(false);
-  const [shortfallDraft, setShortfallDraft] = useState([]); // [{ variantId, size, productName, quantity }] — "quantity" here means units SHORT
-  const [shortfallNote, setShortfallNote] = useState("");
-  const [shortfallError, setShortfallError] = useState(null);
-  const [shortfallResult, setShortfallResult] = useState(null); // { overpaidBy } after a successful save, shown once
+  const [asking, setAsking] = useState(null); // which confirm box is open
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState(null);
+  const { orderAgain, busyId, ready } = useOrderAgain();
 
-  const refresh = () => getOrder(id).then((fresh) => { setOrder(fresh); return fresh; });
-
-  useEffect(() => {
-    setLoading(true);
-    refresh().finally(() => setLoading(false));
+  const refresh = useCallback(async () => {
+    const fresh = await getOrder(id);
+    setOrder(fresh);
+    setFailed(null);
+    return fresh;
   }, [id]);
 
-  // Coming back from Paystack's checkout — confirm with our backend, which
-  // re-checks with Paystack directly rather than trusting the redirect.
-  // A single check right after landing back here isn't enough: some
-  // payment methods (bank transfer, USSD, a slow connection) can take a
-  // little while to show as confirmed on Paystack's side even though the
-  // money already moved, so instead of accepting one answer we keep
-  // re-checking for up to ~40 seconds before giving up on this page (the
-  // backend keeps re-checking in the background either way, and the
-  // "Recheck with Paystack" button below can be used any time after that).
+  const load = useCallback(() => {
+    setFailed(null);
+    refresh().catch((err) => {
+      const status = err?.response?.status;
+      setFailed(status === 404 || status === 403 || status === 400 ? "missing" : apiErrorMessage(err, "Couldn't open this order."));
+    });
+  }, [refresh]);
+
   useEffect(() => {
-    const ref = searchParams.get("paystack_ref");
-    if (!ref) return;
+    setOrder(null);
+    setEditing(false);
+    load();
+  }, [load]);
 
-    let cancelled = false;
-    const POLL_INTERVAL_MS = 4000;
-    const POLL_MAX_ATTEMPTS = 10;
+  const paystack = usePaystackReturn(setOrder);
+  useAutoRefresh(() => {
+    if (order && !editing && paystack?.state !== "checking") refresh().catch(() => {});
+  }, 60000);
 
-    setVerifying(true);
-    setVerifyMessage("Confirming your payment with Paystack…");
-
-    const poll = (attempt) => {
-      verifyPayment(ref)
-        .then(({ order: updated, paymentStatus }) => {
-          if (cancelled) return;
-          setOrder(updated);
-
-          if (paymentStatus === "successful" || paymentStatus === "failed") {
-            setSearchParams({}, { replace: true });
-            setVerifying(false);
-            setVerifyMessage(null);
-            return;
-          }
-
-          if (attempt >= POLL_MAX_ATTEMPTS) {
-            // Still not conclusive after ~40s — stop polling this page, but
-            // this is NOT a failure. Leave the URL param off and let the
-            // backend's reconciliation job (or the Recheck button) finish
-            // the job whenever Paystack gives a final answer.
-            setSearchParams({}, { replace: true });
-            setVerifying(false);
-            setVerifyMessage(
-              "Still confirming with Paystack — this can take a few minutes for some payment methods. We'll keep checking automatically, or you can use \"Recheck with Paystack\" on this payment shortly."
-            );
-            setTimeout(() => setVerifyMessage(null), 10000);
-            return;
-          }
-
-          setTimeout(() => poll(attempt + 1), POLL_INTERVAL_MS);
-        })
-        .catch(() => {
-          if (cancelled) return;
-          if (attempt >= POLL_MAX_ATTEMPTS) {
-            setVerifying(false);
-            setVerifyMessage("Couldn't reach our server to confirm this payment — please use \"Recheck with Paystack\" below.");
-            return;
-          }
-          setTimeout(() => poll(attempt + 1), POLL_INTERVAL_MS);
-        });
-    };
-
-    poll(1);
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // "Pay Now" from the Payments tab lands here with ?pay=1 — bring the
-  // payment form into view once the order has loaded.
+  // "Pay" links from other pages end in ?pay=1: bring the payment into view.
   const wantsPay = searchParams.get("pay") === "1";
+  const orderReady = Boolean(order);
   useEffect(() => {
-    if (!wantsPay || !order) return;
-    document.getElementById("payment-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [wantsPay, order?.id]);
+    if (wantsPay && orderReady) document.getElementById("payment-panel")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [wantsPay, orderReady]);
 
-  if (loading) return <p className="max-w-2xl mx-auto px-6 py-16 text-navy-900/70">Loading…</p>;
-  if (!order) return <p className="max-w-2xl mx-auto px-6 py-16 text-navy-900/70">Order not found.</p>;
+  const home = homeFor(user);
+  const cameBackFromPaystack = useRef(Boolean(searchParams.get("paystack_ref")));
+  const goBack = () => {
+    // From inside the app, go back to the exact tab they came from. Opened
+    // directly or returning from Paystack, "back" would leave the site.
+    if (location.key !== "default" && !cameBackFromPaystack.current && !location.state?.placed) navigate(-1);
+    else navigate(home);
+  };
+
+  if (failed && !order) {
+    return (
+      <div className="max-w-xl mx-auto px-4 sm:px-6 py-12">
+        {failed === "missing" ? (
+          <EmptyState icon="receipt" title="We can't find that order" action={<Button to={home}>Go to my orders</Button>}>
+            It may have been removed, or it belongs to another account.
+          </EmptyState>
+        ) : (
+          <EmptyState icon="wifi-slash" title="Couldn't open this order" action={<Button icon="arrows-clockwise" onClick={load}>Try again</Button>}>
+            {failed}
+          </EmptyState>
+        )}
+      </div>
+    );
+  }
+  if (!order) return <OrderSkeleton />;
 
   const isAdmin = user?.role === "admin";
   const isBuyer = order.customer_id === user?.id;
   const isPlacer = order.placed_by_user_id === user?.id;
-  const isAssignedStaff =
-    order.buyerKind === "customer" && user?.role === "distributor" && order.distributor_id === user?.distributor_id;
+  const isAssignedStaff = order.buyerKind === "customer" && user?.role === "distributor" && order.distributor_id === user?.distributor_id;
+  const cancelled = order.status === "cancelled";
+  const open = ["pending", "paid"].includes(order.status);
+  const canModify = open && !order.stage.production && (isBuyer || isPlacer || isAdmin);
+  const hoursLeft = Math.max(1, Math.ceil(EDIT_WINDOW_HOURS - (Date.now() - new Date(order.created_at).getTime()) / 3_600_000));
+  const paid = order.payment.totalPaid;
+  const settled = order.payment.percent >= 100;
+  const role = buyerRoleLabel(order.buyerKind);
+  const toConfirm = [
+    !order.stage.received.admin && ["admin", "Admin"],
+    order.buyerKind === "customer" && !order.stage.received.staff && ["staff", "Sales rep"],
+    !order.stage.received.buyer && ["buyer", role],
+  ].filter(Boolean);
+  const items = groupOrderItems(order.items);
+  const packs = items.reduce((sum, it) => sum + lineFromOrderItem(it).packs, 0);
+  const buyerToConfirm = isBuyer && !cancelled && !order.stage.received.buyer && order.stage.transport;
+  const staffToConfirm = isAssignedStaff && !cancelled && !order.stage.received.staff;
 
-  // Cancel + edit share the same cutoff: only while still pending/paid AND
-  // before the order has entered production (48hrs after it was placed).
-  const canModify =
-    ["pending", "paid"].includes(order.status) && !order.stage.production && (isBuyer || isPlacer || isAdmin);
-  const editWindowHoursLeft = canModify
-    ? Math.max(1, Math.ceil(48 - (Date.now() - new Date(order.created_at).getTime()) / 3_600_000))
-    : 0;
-
-  const startEdit = () => {
-    const grouped = {};
-    for (const item of order.items) {
-      const key = item.variant_id;
-      if (!grouped[key]) {
-        grouped[key] = {
-          variantId: item.variant_id,
-          size: item.variant_size,
-          productName: item.product_name,
-          quantity: 0,
-        };
-      }
-      grouped[key].quantity += item.quantity;
-    }
-    setDraftItems(Object.values(grouped));
-    setEditError(null);
-    setEditing(true);
-  };
-
-  const adjustDraftQty = (variantId, delta) => {
-    setDraftItems((prev) =>
-      prev.map((it) => {
-        if (it.variantId !== variantId) return it;
-        const step = quarterPackUnits(it.size);
-        return { ...it, quantity: Math.max(0, it.quantity + delta * step) };
-      })
-    );
-  };
-
-  const saveEdit = async () => {
-    setEditError(null);
-    const items = draftItems
-      .filter((it) => it.quantity > 0)
-      .map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
-    if (items.length === 0) {
-      setEditError("An order needs at least one item — cancel the order instead if you want it removed entirely.");
-      return;
-    }
-    setBusy(true);
+  const pdf = async (make) => {
     try {
-      await editOrderItems(order.id, items);
-      await refresh();
-      setEditing(false);
+      const receipts = await import("../utils/receipt");
+      await make(receipts, { generatedFor: isAdmin ? "Admin copy" : isAssignedStaff ? "Sales rep copy" : "Customer copy" });
+    } catch {
+      toast("Couldn't make the PDF. Check your connection and try again.", { tone: "error" });
+    }
+  };
+  const maySeeReceipts = isBuyer || isAdmin || isAssignedStaff;
+
+  const ACTIONS = {
+    transport: { title: "Mark this order as on the way?", body: <>Do this when {order.order_number} for <strong>{order.customer_name}</strong> has left. Its expiry countdown starts now. This can't be undone.</>, confirm: "Yes, it's on the way", run: () => confirmTransport(order.id), done: "Marked as on the way" },
+    admin: { title: "Confirm it was received?", body: <>This is the admin confirmation for {order.order_number}. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "admin"), done: "Received confirmed for admin" },
+    staff: { title: isAdmin ? "Confirm for the sales rep?" : "Confirm it was received?", body: isAdmin ? <>Records that {order.sales_rep_name || "the sales rep"} says {order.order_number} was received. It can't be undone.</> : <>Tells Lumine that <strong>{order.customer_name}</strong> has order {order.order_number}. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "staff"), done: "Received confirmed" },
+    buyer: { title: `Confirm for the ${role.toLowerCase()}?`, body: <>Records that <strong>{order.customer_name}</strong> says {order.order_number} was received. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "buyer"), done: `Received confirmed for the ${role.toLowerCase()}` },
+    mine: { title: "Has your order reached you?", body: <>Confirm only when you have everything in {order.order_number}. This can't be undone.</>, confirm: "Yes, I have it", run: () => confirmReceived(order.id), done: "Thank you. Marked as received" },
+    cancel: {
+      title: "Cancel this order?",
+      body: (
+        <>
+          <p>Order {order.order_number} will be cancelled. This can't be undone.</p>
+          {paid > 0 && <p className="mt-2 font-semibold"><Money value={paid} /> has already been paid on it. Cancelling doesn't send that back by itself, so {isAdmin ? "arrange the refund with the buyer." : "call the team on +234 703 110 2978 about it."}</p>}
+        </>
+      ),
+      confirm: "Cancel order", cancel: "Keep it", danger: true, run: () => cancelOrder(order.id), done: "Order cancelled",
+    },
+    remove: { title: "Delete this order?", body: <>{order.order_number} for <strong>{order.customer_name}</strong> moves to Trash. You can bring it back from the Trash tab.</>, confirm: "Delete order", danger: true, run: () => deleteOrder(order.id), done: "Order moved to Trash", leave: true },
+  };
+  const action = asking && ACTIONS[asking];
+
+  const runAction = async () => {
+    setBusy(true);
+    setActionError(null);
+    try {
+      await action.run();
+      toast(action.done);
+      setAsking(null);
+      if (action.leave) navigate(home);
+      else await refresh();
     } catch (err) {
-      setEditError(err.response?.data?.message || "Couldn't save changes.");
-      // The 48h production cutoff is enforced server-side at save time, not
-      // just when the edit button first appeared — if it lapsed while this
-      // person was mid-edit, drop out of edit mode as soon as the refreshed
-      // order confirms that, so the "entered production" message takes over
-      // instead of leaving a now-locked form sitting there inviting a retry
-      // that'll just fail again.
-      const fresh = await refresh();
-      if (fresh.stage.production) setEditing(false);
+      setActionError(apiErrorMessage(err, "That didn't work. Please try again."));
     } finally {
       setBusy(false);
     }
   };
-
-  const startShortfall = () => {
-    const grouped = {};
-    for (const item of order.items) {
-      const key = item.variant_id;
-      if (!grouped[key]) {
-        grouped[key] = {
-          variantId: item.variant_id,
-          size: item.variant_size,
-          productName: item.product_name,
-          onOrder: 0, // how many are currently on the order — the ceiling for "short"
-          quantity: 0, // how many of those are short
-        };
-      }
-      grouped[key].onOrder += item.quantity;
-    }
-    setShortfallDraft(Object.values(grouped));
-    setShortfallNote("");
-    setShortfallError(null);
-    setShortfallResult(null);
-    setShortfalling(true);
+  const ask = (name) => {
+    setActionError(null);
+    setAsking(name);
   };
-
-  const adjustShortfallQty = (variantId, delta) => {
-    setShortfallDraft((prev) =>
-      prev.map((it) => {
-        if (it.variantId !== variantId) return it;
-        const step = quarterPackUnits(it.size);
-        return { ...it, quantity: Math.min(it.onOrder, Math.max(0, it.quantity + delta * step)) };
-      })
-    );
-  };
-
-  const saveShortfall = async () => {
-    setShortfallError(null);
-    const items = shortfallDraft
-      .filter((it) => it.quantity > 0)
-      .map((it) => ({ variantId: it.variantId, quantity: it.quantity }));
-    if (items.length === 0) {
-      setShortfallError("Mark at least one item as short — or discard if production actually came through in full.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const result = await recordOrderShortfall(order.id, items, shortfallNote || undefined);
-      await refresh();
-      setShortfalling(false);
-      setShortfallResult({ overpaidBy: result.overpaidBy });
-    } catch (err) {
-      setShortfallError(err.response?.data?.message || "Couldn't record the shortfall.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const handleCancelOrder = async () => {
-    if (!window.confirm("Cancel this order? This can't be undone.")) return;
-    await runAction(() => cancelOrder(order.id));
-  };
-
-  const handleDeleteOrder = async () => {
-    if (!window.confirm(`Permanently remove order ${order.order_number}? This can't be undone.`)) return;
-    setBusy(true);
-    try {
-      await deleteOrder(order.id);
-      navigate(ordersBackPath);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const runAction = async (fn) => {
-    setBusy(true);
-    try {
-      await fn();
-      await refresh();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const ordersBackPath = user?.role === "admin" ? "/admin" : user?.role === "distributor" ? "/distributor" : "/account";
 
   return (
-    <div className="max-w-2xl mx-auto px-6 py-12">
-      <button
-        type="button"
-        onClick={() => {
-          // Came here from a dashboard tab → go back to that exact tab.
-          // Opened directly, or returning from Paystack (where "back" would
-          // land on the payment page) → fall back to the dashboard.
-          const cameFromApp = location.key !== "default" && !searchParams.get("paystack_ref");
-          if (cameFromApp) navigate(-1);
-          else navigate(ordersBackPath);
-        }}
-        className="text-sm text-navy-800 font-semibold mb-4 inline-block"
-      >
-        ← Back to orders
+    <div className="max-w-page mx-auto px-4 sm:px-6 pt-5 pb-14">
+      <button type="button" onClick={goBack} className="inline-flex items-center gap-1.5 text-[15px] font-semibold text-navy-700 min-h-[44px] -ml-1">
+        <Icon name="caret-left" size={18} /> Back to orders
       </button>
 
-      <div className="flex items-start justify-between mb-6">
-        <div>
-          <h1 className="font-display font-bold text-2xl text-navy-900">{order.order_number}</h1>
-          <p className="text-navy-900/70 text-sm">
-            Placed {new Date(order.created_at).toLocaleDateString()}
-          </p>
-          <p className="text-navy-900/70 text-sm">
-            {order.customer_name}
-            {" · "}
-            {isPersonalOrder(order) ? (
-              <span className="font-semibold text-gold-700">{buyerRoleLabel(order.buyerKind)}</span>
-            ) : (
-              order.sales_rep_name && (
-                <>
-                  {assignedLabel(order)}: <span className="font-semibold text-gold-700">{order.sales_rep_name}</span>
-                </>
-              )
-            )}
+      <header className="mt-1 mb-5 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-1 !font-body">
+            <span className="price text-[1.8rem] sm:text-[2.6rem] leading-none">{order.order_number}</span>
+            <IconButton name="copy" label="Copy the order number" iconSize={20} className="text-navy-900/70 hover:bg-frost-100"
+              onClick={() => navigator.clipboard?.writeText(order.order_number).then(() => toast("Order number copied"), () => {})} />
+          </h1>
+          <p className="mt-1.5 text-[15px] text-navy-900/75">
+            Placed {dayTime(order.created_at)}
+            {!isBuyer && <> for <strong className="text-navy-900">{order.customer_name}</strong></>}
           </p>
         </div>
-        <p className="font-display font-bold text-xl text-navy-900">
-          <Money value={order.total_amount} />
-        </p>
-      </div>
-
-      <div className="bg-white rounded-card shadow-card p-5 mb-5">
-        <OrderStatusStepper stage={order.stage} buyerKind={order.buyerKind} />
-      </div>
-
-      {(verifying || verifyMessage) && (
-        <div className="bg-gold-500/15 text-gold-700 rounded-md px-4 py-3 mb-5 text-sm font-semibold">
-          {verifyMessage || "Confirming your payment with Paystack…"}
-        </div>
-      )}
-
-      {/* Admin controls */}
-      {isAdmin && (
-        <div className="bg-navy-900/[0.03] rounded-card p-4 mb-5 flex flex-wrap gap-2">
-          {!order.stage.transport && (
-            <button
-              disabled={busy}
-              onClick={() => runAction(() => confirmTransport(order.id))}
-              className="bg-navy-800 text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50"
-            >
-              Confirm On Transport
-            </button>
-          )}
-          {!order.stage.received.admin && (
-            <button
-              disabled={busy}
-              onClick={() => runAction(() => confirmReceived(order.id, "admin"))}
-              className="bg-navy-800 text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50"
-            >
-              Confirm Received (Admin)
-            </button>
-          )}
-          {order.buyerKind === "customer" && !order.stage.received.staff && (
-            <button
-              disabled={busy}
-              onClick={() => runAction(() => confirmReceived(order.id, "staff"))}
-              className="bg-navy-800/80 text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50"
-            >
-              Confirm Received (on behalf of Sales Rep)
-            </button>
-          )}
-          {!order.stage.received.buyer && (
-            <button
-              disabled={busy}
-              onClick={() => runAction(() => confirmReceived(order.id, "buyer"))}
-              className="bg-navy-800/80 text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50"
-            >
-              Confirm Received (on behalf of {buyerRoleLabel(order.buyerKind)})
-            </button>
-          )}
-          <button
-            disabled={busy}
-            onClick={handleDeleteOrder}
-            className="bg-status-danger text-cream-50 text-xs font-bold px-3 py-2 rounded-md disabled:opacity-50 ml-auto"
-          >
-            Delete Order
-          </button>
-        </div>
-      )}
-
-      {/* Sales rep's own confirmation */}
-      {isAssignedStaff && !order.stage.received.staff && (
-        <div className="bg-navy-900/[0.03] rounded-card p-4 mb-5">
-          <button
-            disabled={busy}
-            onClick={() => runAction(() => confirmReceived(order.id, "staff"))}
-            className="bg-gold-500 text-navy-900 text-sm font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-          >
-            Confirm Received
-          </button>
-        </div>
-      )}
-
-      {/* Buyer's own confirmation */}
-      {isBuyer && !order.stage.received.buyer && order.stage.transport && (
-        <div className="bg-navy-900/[0.03] rounded-card p-4 mb-5">
-          <button
-            disabled={busy}
-            onClick={() => runAction(() => confirmReceived(order.id))}
-            className="bg-gold-500 text-navy-900 text-sm font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-          >
-            Confirm I Received This Order
-          </button>
-        </div>
-      )}
-
-      {order.paymentDue && (
-        <div
-          className={`rounded-md px-4 py-3 mb-5 text-sm font-semibold ${
-            order.paymentDue.overdue ? "bg-status-danger/10 text-status-danger" : "bg-gold-500/15 text-gold-700"
-          }`}
-        >
-          {order.paymentDue.overdue
-            ? `Payment is overdue — please complete the remaining balance as soon as possible.`
-            : `${order.paymentDue.daysRemaining} day${order.paymentDue.daysRemaining === 1 ? "" : "s"} left to complete your payment (in up to two installments).`}
-        </div>
-      )}
-      <div id="payment-panel">
-      <PaymentPanel
-        order={order}
-        canPay={isBuyer}
-        onUpdated={refresh}
-        showReceipts={isBuyer || isAdmin || isAssignedStaff}
-        generatedFor={isAdmin ? "Admin copy" : isAssignedStaff ? "Sales rep copy" : "Customer copy"}
-        isAdmin={isAdmin}
-      />
-      </div>
-
-      {canModify && !editing && (
-        <div className="mt-5">
-          <div className="flex gap-2">
-            <button
-              disabled={busy}
-              onClick={startEdit}
-              className="bg-navy-800 text-cream-50 text-xs font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-            >
-              Edit Order
-            </button>
-            <button
-              disabled={busy}
-              onClick={handleCancelOrder}
-              className="bg-status-danger text-cream-50 text-xs font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-            >
-              Cancel Order
-            </button>
-          </div>
-          <p className="text-[11px] text-navy-900/40 mt-2">
-            {editWindowHoursLeft <= 1
-              ? "Less than an hour left to edit or cancel — this order enters production soon."
-              : `${editWindowHoursLeft} hour${editWindowHoursLeft === 1 ? "" : "s"} left to edit or cancel before this order enters production.`}
-          </p>
-        </div>
-      )}
-      {!canModify && !isAdmin && ["pending", "paid"].includes(order.status) && order.stage.production && (
-        <p className="text-xs text-navy-900/40 mt-5">
-          This order has entered production and can no longer be edited or cancelled.
-        </p>
-      )}
-
-      <div className="bg-white rounded-card shadow-card p-5 mt-5">
-        <h3 className="font-display font-bold text-navy-900 mb-3">Items</h3>
-
-        <div className="flex flex-col gap-1 text-sm mb-4 pb-4 border-b border-navy-900/10">
-          <div className="flex justify-between">
-            <span className="text-navy-900/70">{buyerRoleLabel(order.buyerKind)}</span>
-            <span className="font-semibold text-navy-900">{order.customer_name}</span>
-          </div>
-          {!isPersonalOrder(order) && (
-            <div className="flex justify-between">
-              <span className="text-navy-900/70">{assignedLabel(order)}</span>
-              <span className="font-semibold text-navy-900">{order.sales_rep_name || "Not assigned yet"}</span>
-            </div>
-          )}
-        </div>
-
-        {!editing ? (
-          <div className="flex flex-col gap-2">
-            {order.items.map((item) => (
-              <div key={item.id} className="flex justify-between text-sm">
-                <span className="text-navy-900/70">
-                  {item.product_name} — {item.variant_size} × {packLabelFor(item.quantity, item.variant_size)}
-                </span>
-                <span className="font-semibold text-navy-900">
-                  <Money value={item.line_total} />
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {draftItems.map((it) => (
-              <div key={it.variantId} className="flex items-center justify-between gap-3">
-                <span className="text-sm text-navy-900/70">
-                  {it.productName} — {it.size}
-                </span>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => adjustDraftQty(it.variantId, -1)}
-                    className="w-7 h-7 rounded-md border border-navy-900/15 text-navy-900 font-bold"
-                  >
-                    −
-                  </button>
-                  <span className="text-sm font-semibold text-navy-900 w-28 text-center">
-                    {it.quantity > 0 ? packLabelFor(it.quantity, it.size) : "Removed"}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => adjustDraftQty(it.variantId, 1)}
-                    className="w-7 h-7 rounded-md border border-navy-900/15 text-navy-900 font-bold"
-                  >
-                    +
-                  </button>
-                </div>
-              </div>
-            ))}
-            {editError && <p className="text-status-danger text-xs">{editError}</p>}
-            <div className="flex gap-2 mt-2">
-              <button
-                disabled={busy}
-                onClick={saveEdit}
-                className="bg-gold-500 text-navy-900 text-xs font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-              >
-                Save Changes
-              </button>
-              <button
-                disabled={busy}
-                onClick={() => setEditing(false)}
-                className="text-xs text-navy-900/70 underline"
-              >
-                Discard
-              </button>
-            </div>
-          </div>
+        {isBuyer && (settled || cancelled) && items.length > 0 && (
+          <Button variant="outline" icon="repeat" loading={busyId === order.id} disabled={!ready} onClick={() => orderAgain(order.id)}>Order this again</Button>
         )}
+      </header>
+
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px] lg:grid-rows-[auto_1fr] items-start">
+        <div className="flex flex-col gap-5 min-w-0">
+          <PaystackResult result={paystack} />
+          {location.state?.placed && paid === 0 && !paystack && !cancelled && (
+            <Notice tone="success" icon="check-circle-fill" title="Order placed">
+              Pay below to finish. It arrives within {DELIVERY_WORKING_DAYS} working days of ordering, and you can follow it on this page.
+            </Notice>
+          )}
+          {cancelled ? (
+            <Notice tone="danger" icon="prohibit" title="This order was cancelled">
+              Nothing more needs to be paid on it.{paid > 0 && <> <Money value={paid} /> had been paid. For a refund, talk to the team.</>}
+            </Notice>
+          ) : (
+            <OrderTracker order={order} isBuyer={isBuyer} showConfirmations={isAdmin} />
+          )}
+
+          {staffToConfirm && !order.stage.transport && (
+            <div className="panel p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3">
+              <p className="text-[15px] flex-1 min-w-[180px]">Already handed over to {order.customer_name}?</p>
+              <Button variant="outline" icon="check" onClick={() => ask("staff")}>Confirm it was received</Button>
+            </div>
+          )}
+
+          {(buyerToConfirm || (staffToConfirm && order.stage.transport)) && (
+            <div className="rounded-card bg-gold-500 p-5 flex flex-wrap items-center gap-x-5 gap-y-3">
+              <p className="flex-1 min-w-[200px] font-display font-extrabold text-xl leading-tight">
+                {buyerToConfirm ? "Has your order reached you?" : `Has ${order.customer_name} received it?`}
+              </p>
+              <Button variant="navy" icon="check" onClick={() => ask(buyerToConfirm ? "mine" : "staff")}>Yes, confirm it</Button>
+            </div>
+          )}
+
+          {isAdmin && (
+            <section aria-label="Admin actions" className="panel p-4 sm:p-5">
+              <SectionTitle title="Admin" />
+              <div className="flex flex-wrap items-end gap-x-6 gap-y-4">
+                {!cancelled && !order.stage.transport && <Button variant="navy" icon="truck" className="max-sm:w-full" onClick={() => ask("transport")}>Mark as on the way</Button>}
+                {!cancelled && toConfirm.length > 0 && (
+                  <div role="group" aria-labelledby="received-for">
+                    <p id="received-for" className="text-[15px] text-navy-900/75 mb-2">Mark as received for</p>
+                    <div className="flex flex-wrap gap-2">
+                      {toConfirm.map(([key, label]) => <Button key={key} size="sm" className="!min-h-[44px]" variant="outline" icon="check" aria-label={`Mark as received for the ${label.toLowerCase()}`} onClick={() => ask(key)}>{label}</Button>)}
+                    </div>
+                  </div>
+                )}
+                <Button variant="danger-outline" icon="trash" className="sm:ml-auto" onClick={() => ask("remove")}>Delete</Button>
+              </div>
+            </section>
+          )}
+        </div>
+
+        <div className="lg:row-span-2 lg:sticky lg:top-24 min-w-0">
+          <PaymentPanel
+            order={order}
+            canPay={isBuyer}
+            isTheirRep={isAssignedStaff || (isPlacer && !isBuyer && !isAdmin)}
+            isAdmin={isAdmin}
+            onChanged={refresh}
+            onReceipt={maySeeReceipts ? (p) => pdf((r, o) => r.downloadPaymentReceipt(order, p, o)) : undefined}
+            onInvoice={maySeeReceipts ? () => pdf((r, o) => r.downloadOrderReceipt(order, o)) : undefined}
+          />
+        </div>
+
+        <div className="flex flex-col gap-5 min-w-0">
+          <section aria-label="What's in the order" className="panel p-4 sm:p-5">
+            <SectionTitle title={editing && canModify ? "Change your order" : `${packsText(packs)} in this order`} className="!mb-1" />
+            {editing && canModify ? (
+              <EditItems order={order} onSaved={refresh} onClose={() => setEditing(false)} />
+            ) : (
+              <>
+                <ul className="divide-y divide-frost-200">
+                  {items.map((it) => {
+                    const l = lineFromOrderItem(it);
+                    return (
+                      <ItemRow key={it.id} name={it.product_name} size={it.variant_size} detail={<>{packsText(l.packs)}, {it.quantity} bottles <span className="hidden sm:inline">at <Money value={l.packPrice} /> a pack</span></>}>
+                        <p className="price text-xl leading-tight"><Money value={l.total} /></p>
+                      </ItemRow>
+                    );
+                  })}
+                </ul>
+                <div className="flex items-baseline justify-between border-t border-frost-200 pt-3 mt-1">
+                  <span className="font-bold">Total</span>
+                  <span className="price text-2xl"><Money value={order.total_amount} /></span>
+                </div>
+                {canModify && (
+                  <div className="mt-4 pt-4 border-t border-frost-200">
+                    <p className="text-[15px] text-navy-900/80 mb-3 flex gap-2">
+                      <Icon name="clock" size={20} className="text-navy-700" />
+                      <span>
+                        {hoursLeft <= 1 ? <>Less than an hour left to change or cancel this order.</> : <><strong>{hoursLeft} hours left</strong> to change or cancel this order. After that it goes into production.</>}
+                      </span>
+                    </p>
+                    <div className="flex flex-wrap gap-2.5">
+                      <Button variant="outline" icon="pencil-simple" onClick={() => setEditing(true)}>Change order</Button>
+                      <Button variant="danger-outline" onClick={() => ask("cancel")}>Cancel order</Button>
+                    </div>
+                  </div>
+                )}
+                {!canModify && !isAdmin && open && order.stage.production && (
+                  <p className="mt-3 text-sm text-navy-900/70">It has gone into production, so it can't be changed or cancelled any more.</p>
+                )}
+              </>
+            )}
+          </section>
+
+          {order.shortfalls?.length > 0 && <ShortfallList shortfalls={order.shortfalls} />}
+          {isAdmin && open && <RecordShortfall order={order} onSaved={refresh} />}
+          <People order={order} isBuyer={isBuyer} role={role} />
+        </div>
       </div>
 
-      {order.shortfalls?.length > 0 && (
-        <div className="bg-white rounded-card shadow-card p-5 mt-5">
-          <h3 className="font-display font-bold text-navy-900 mb-1">Production Shortfall</h3>
-          <p className="text-xs text-navy-900/45 mb-3">
-            Some of what was ordered couldn't be produced — the total above has already been adjusted down to match.
-          </p>
-          <div className="flex flex-col gap-2">
-            {order.shortfalls.map((s) => (
-              <div key={s.id} className="flex justify-between text-sm">
-                <span className="text-navy-900/70">
-                  {s.product_name} — {s.variant_size} × {packLabelFor(s.quantity, s.variant_size)}
-                  {s.note && <span className="text-navy-900/40"> · {s.note}</span>}
-                </span>
-                <span className="font-semibold text-status-danger">−<Money value={s.amount} /></span>
-              </div>
-            ))}
-          </div>
-        </div>
+      {action && (
+        <ConfirmModal title={action.title} confirmLabel={action.confirm} cancelLabel={action.cancel} danger={action.danger} busy={busy} error={actionError} onConfirm={runAction} onClose={() => setAsking(null)}>
+          {action.body}
+        </ConfirmModal>
       )}
+    </div>
+  );
+}
 
-      {isAdmin && ["pending", "paid"].includes(order.status) && (
-        <div className="bg-white rounded-card shadow-card p-5 mt-5">
-          <h3 className="font-display font-bold text-navy-900 mb-1">Record Production Shortfall</h3>
-          <p className="text-xs text-navy-900/45 mb-3">
-            If production couldn't fully meet this order, mark what's short here — the total (and what's left to pay) updates automatically. Works at any stage, including after the edit window above has closed.
-          </p>
+function People({ order, isBuyer, role }) {
+  const personal = isPersonalOrder(order);
+  if (isBuyer && personal) return null;
+  const phone = order.customer_phone;
+  return (
+    <section aria-label="Who is on this order" className="panel p-4 sm:p-5">
+      <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2.5 text-[15px]">
+        {!isBuyer && (
+          <>
+            <dt className="text-navy-900/70">{role}</dt>
+            <dd className="text-right">
+              <strong className="block">{order.customer_name}</strong>
+              {phone && <a href={`tel:${phone}`} className="link tnum inline-flex items-center gap-1.5 min-h-[44px] lg:min-h-[36px]"><Icon name="phone" size={16} />{phone}</a>}
+            </dd>
+          </>
+        )}
+        {!personal && (
+          <>
+            <dt className="text-navy-900/70">{assignedLabel(order)}</dt>
+            <dd className="text-right font-semibold">{order.sales_rep_name || "Not assigned yet"}</dd>
+          </>
+        )}
+      </dl>
+    </section>
+  );
+}
 
-          {shortfallResult && (
-            <div className="bg-gold-500/15 text-gold-700 rounded-md px-3 py-2 mb-3 text-xs font-semibold">
-              Shortfall recorded — total adjusted.
-              {shortfallResult.overpaidBy > 0 &&
-                ` The customer has now paid ₦${shortfallResult.overpaidBy.toLocaleString()} more than the new total — arrange a refund or credit manually.`}
-            </div>
-          )}
+// What came back from Paystack, said plainly.
+function PaystackResult({ result }) {
+  if (!result) return null;
+  const amount = result.amount ? <Money value={result.amount} /> : "Your payment";
+  if (result.state === "checking") {
+    return (
+      <Notice tone="gold" icon="hourglass-medium" title="Confirming your payment" role="status">
+        Checking with Paystack. This can take up to a minute, so keep this page open.
+      </Notice>
+    );
+  }
+  if (result.state === "paid") {
+    return (
+      <Notice tone="success" icon="check-circle-fill" title="Payment received" role="status">
+        {amount} is on this order now. Your receipt is in the payments list.
+      </Notice>
+    );
+  }
+  if (result.state === "failed") {
+    return (
+      <Notice tone="danger" title="That payment didn't go through">
+        Nothing was added to this order. If money did leave your account, press "Recheck with Paystack" in the payments list, or call +234 703 110 2978.
+      </Notice>
+    );
+  }
+  if (result.state === "waiting") {
+    return (
+      <Notice tone="warning" icon="hourglass-medium" title="Still waiting for Paystack">
+        Some payments take a few minutes. We keep checking by ourselves, and you can press "Recheck with Paystack" in the payments list.
+      </Notice>
+    );
+  }
+  return (
+    <Notice tone="danger" icon="wifi-slash" title="Couldn't confirm the payment">
+      We can't reach Lumine right now. When your connection is back, press "Recheck with Paystack" in the payments list.
+    </Notice>
+  );
+}
 
-          {!shortfalling ? (
-            <button
-              disabled={busy}
-              onClick={startShortfall}
-              className="bg-status-danger/90 text-cream-50 text-xs font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-            >
-              Record Shortfall
-            </button>
-          ) : (
-            <div className="flex flex-col gap-3">
-              {shortfallDraft.map((it) => (
-                <div key={it.variantId} className="flex items-center justify-between gap-3">
-                  <span className="text-sm text-navy-900/70">
-                    {it.productName} — {it.size} <span className="text-navy-900/40">({packLabelFor(it.onOrder, it.size)} on order)</span>
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => adjustShortfallQty(it.variantId, -1)}
-                      className="w-7 h-7 rounded-md border border-navy-900/15 text-navy-900 font-bold"
-                    >
-                      −
-                    </button>
-                    <span className="text-sm font-semibold text-navy-900 w-32 text-center">
-                      {it.quantity > 0 ? `${packLabelFor(it.quantity, it.size)} short` : "None short"}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => adjustShortfallQty(it.variantId, 1)}
-                      className="w-7 h-7 rounded-md border border-navy-900/15 text-navy-900 font-bold"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-              ))}
-              <input
-                value={shortfallNote}
-                onChange={(e) => setShortfallNote(e.target.value)}
-                placeholder="Optional note (e.g. reason for the shortfall)"
-                className="text-sm border border-navy-900/15 rounded-md px-3 py-2"
-              />
-              {shortfallError && <p className="text-status-danger text-xs">{shortfallError}</p>}
-              <div className="flex gap-2 mt-1">
-                <button
-                  disabled={busy}
-                  onClick={saveShortfall}
-                  className="bg-status-danger/90 text-cream-50 text-xs font-bold px-4 py-2.5 rounded-md disabled:opacity-50"
-                >
-                  Save Shortfall
-                </button>
-                <button
-                  disabled={busy}
-                  onClick={() => setShortfalling(false)}
-                  className="text-xs text-navy-900/70 underline"
-                >
-                  Discard
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
+function OrderSkeleton() {
+  return (
+    <div className="max-w-page mx-auto px-4 sm:px-6 pt-10 pb-14" role="status" aria-label="Opening the order">
+      <Skeleton className="h-10 w-72 max-w-full mb-6" />
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_400px]">
+        <SkeletonRows rows={2} className="h-44" />
+        <Skeleton className="h-96 !rounded-card" />
+      </div>
     </div>
   );
 }

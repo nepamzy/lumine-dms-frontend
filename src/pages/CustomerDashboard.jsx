@@ -1,88 +1,86 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
 import { listMyOrders } from "../api/orders";
-import { getOrderListBadge } from "../utils/paymentStatus";
-import ExpiringBatchesList from "../components/ExpiringBatchesList";
-import Money from "../components/Money";
-import PaymentsTab from "../components/PaymentsTab";
+import { useAuth } from "../context/AuthContext";
+import useExpiring from "../hooks/useExpiring";
+import useLoad from "../hooks/useLoad";
+import { useOrderAgain } from "../hooks/useOrderAgain";
 import { useUrlState } from "../hooks/useUrlState";
+import { owedOn } from "../utils/orderStage";
+import { Button, EmptyState } from "../components/ui";
+import DashShell from "../components/dash/DashShell";
+import ExpiringSoon from "../components/dash/ExpiringSoon";
+import Loaded from "../components/dash/Loaded";
+import MyOrderCard from "../components/dash/MyOrderCard";
+import OwingCard from "../components/dash/OwingCard";
+import { useMore } from "../components/dash/MoreRows";
+import PaymentsTab from "../components/PaymentsTab";
+import ExpiringBatchesList from "../components/ExpiringBatchesList";
+
 
 export default function CustomerDashboard() {
+  const { user } = useAuth();
   const [tab, setTab] = useUrlState("tab", "orders", ["orders", "payments", "expiring"]);
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    listMyOrders()
-      .then(setOrders)
-      .finally(() => setLoading(false));
-  }, []);
+  const expiring = useExpiring();
+  const first = (user?.full_name || "").trim().split(/\s+/)[0];
 
   return (
-    <div className="max-w-3xl mx-auto px-6 py-12">
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-6">My Orders</h1>
-
-      <div className="flex gap-1 border-b border-navy-900/10 mb-6">
-        {["orders", "payments", "expiring"].map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-              tab === t ? "border-gold-500 text-navy-900" : "border-transparent text-navy-900/70 hover:text-navy-900"
-            }`}
-          >
-            {t === "orders" ? "Orders" : t === "payments" ? "Payments" : "Expiring Batches"}
-          </button>
-        ))}
-      </div>
-
-      {tab === "expiring" ? (
-        <ExpiringBatchesList />
-      ) : tab === "payments" ? (
-        <PaymentsTab />
-      ) : (
+    <DashShell
+      title={first ? `Hello, ${first}` : "Your orders"}
+      intro={user?.customer_business_name}
+      actions={<Button to="/catalog" icon="plus">New order</Button>}
+      groups={[
+        {
+          items: [
+            { key: "orders", label: "Orders", icon: "receipt" },
+            { key: "payments", label: "Payments", icon: "wallet" },
+            { key: "expiring", label: "Expiring batches", icon: "calendar-blank", count: expiring.soon.length, alert: expiring.urgent },
+          ],
+        },
+      ]}
+      tab={tab}
+      onTab={setTab}
+    >
+      {tab === "orders" && (
         <>
-          {loading && <p className="text-navy-900/70">Loading your orders…</p>}
-
-          {!loading && orders.length === 0 && (
-            <div className="text-center py-16">
-              <p className="text-navy-900/70 mb-4">You haven't placed any orders yet.</p>
-              <Link to="/catalog" className="bg-navy-800 text-cream-50 font-bold text-sm px-6 py-3 rounded-md">
-                Browse Catalog
-              </Link>
-            </div>
-          )}
-
-          <div className="flex flex-col gap-3">
-            {orders.map((order) => {
-              const badge = getOrderListBadge(order.paymentPercent);
-              return (
-                <Link
-                  key={order.id}
-                  to={`/orders/${order.id}`}
-                  className="bg-white rounded-card shadow-card p-5 flex items-center justify-between hover:shadow-md transition-shadow"
-                >
-                  <div>
-                    <p className="font-semibold text-navy-900">{order.order_number}</p>
-                    <p className="text-xs text-navy-900/70">
-                      {new Date(order.created_at).toLocaleDateString()}
-                      {order.sales_rep_name && ` · Sales rep: ${order.sales_rep_name}`}
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="font-display font-bold text-navy-800 mb-1">
-                      <Money value={order.total_amount} />
-                    </p>
-                    <span className={`text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full ${badge.bg} ${badge.text}`}>
-                      {badge.label}
-                    </span>
-                  </div>
-                </Link>
-              );
-            })}
-          </div>
+          <ExpiringSoon expiring={expiring} own onOpen={() => setTab("expiring")} className="mb-5" />
+          <Orders />
         </>
       )}
+      {tab === "payments" && <PaymentsTab />}
+      {tab === "expiring" && <ExpiringBatchesList />}
+    </DashShell>
+  );
+}
+
+function Orders() {
+  const orders = useLoad(listMyOrders, [], { every: 60000 });
+  return (
+    <Loaded
+      from={orders}
+      rowClass="h-[134px]"
+      empty={
+        <EmptyState icon="receipt" title="No orders yet" action={<Button to="/catalog">Open the shop</Button>}>
+          Your first order can be as small as a quarter pack. You can follow it here once it's placed.
+        </EmptyState>
+      }
+    >
+      {(rows) => <OrderList rows={rows} />}
+    </Loaded>
+  );
+}
+
+function OrderList({ rows }) {
+  const again = useOrderAgain();
+  const { visible, more } = useMore(rows, 15);
+  const owing = rows.some((o) => owedOn(o) > 0);
+  return (
+    <div className={owing ? "grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px] items-start" : "max-w-3xl"}>
+      {owing && <OwingCard orders={rows} className="lg:order-2 lg:sticky lg:top-24" />}
+      <div>
+        <ul className="flex flex-col gap-3">
+          {visible.map((o) => <MyOrderCard key={o.id} order={o} again={again} />)}
+        </ul>
+        {more}
+      </div>
     </div>
   );
 }
