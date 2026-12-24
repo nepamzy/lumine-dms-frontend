@@ -34,7 +34,7 @@ function NobsAgentBadge() {
   );
 }
 
-const linkCls = "inline-block py-2.5 lg:py-1.5 text-white/85 hover:text-gold-500 transition-colors";
+const linkCls = "inline-block min-w-[44px] py-2.5 lg:py-1.5 text-white/85 hover:text-gold-500 transition-colors";
 
 function Column({ title, children, className = "" }) {
   return (

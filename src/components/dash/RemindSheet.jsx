@@ -59,7 +59,7 @@ export default function RemindSheet({ customer, order, onClose }) {
     >
       {chat ? (
         <Field label="WhatsApp message" hint="Change it if you like. WhatsApp opens with it typed, and you press send.">
-          {(p) => <textarea {...p} rows={5} value={text} onChange={(e) => setText(e.target.value)} className="input" />}
+          {(p) => <textarea {...p} rows={7} value={text} onChange={(e) => setText(e.target.value)} className="input" />}
         </Field>
       ) : (
         <Notice tone="warning">{customer.phone ? `${customer.phone} isn't a number WhatsApp can open.` : "There's no phone number saved for this customer."}</Notice>

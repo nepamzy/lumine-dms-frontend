@@ -20,7 +20,7 @@ export default function ExpiringSoon({ expiring, own = false, onOpen, className 
       title={`${flavours} ${days}`}
       action={<Button size="sm" variant="outline" onClick={onOpen}>See expiring batches</Button>}
     >
-      {own ? "From your order" : `With ${first.customer_name}, order`} <span className="tnum">{first.order_number}</span>.
+      {own ? "From your order" : `With ${first.customer_name}, order`} <span className="tnum whitespace-nowrap">{first.order_number}</span>.
       {others > 0 && ` ${others} more ${others === 1 ? "order is" : "orders are"} close to the date too.`}
     </Notice>
   );

@@ -1,4 +1,3 @@
-import { useState } from "react";
 import Bottle from "./Bottle";
 import PackStepper from "./PackStepper";
 import StickyBar from "./StickyBar";
@@ -9,8 +8,8 @@ import { naira, packPriceFor, packUnits, packsText } from "../../utils/pricing";
 
 // Every bottle on one list, for people who already know what they want: set
 // all the amounts, then add everything with one tap.
-export default function QuickOrder({ products, isDistributor, packsInCart, onAddAll }) {
-  const [amounts, setAmounts] = useState({}); // variantId -> quarters
+//   amounts: what's picked so far, as variantId -> quarter packs
+export default function QuickOrder({ products, isDistributor, packsInCart, amounts, setAmounts, onAddAll }) {
   const rows = products.flatMap((p) => p.variants.map((v) => ({ product: p, variant: v })));
   const chosen = rows.filter((r) => amounts[r.variant.id] > 0);
   const packs = chosen.reduce((n, r) => n + amounts[r.variant.id] / 4, 0);

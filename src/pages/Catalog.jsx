@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
@@ -25,6 +25,10 @@ export default function Catalog() {
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
   const [view, setView] = useUrlState("view", "shelf", ["shelf", "list"]);
+  // Picked on the quick list but not in the cart yet. Kept here so the price
+  // steps count it, and so looking at the shelves doesn't lose it.
+  const [picked, setPicked] = useState({});
+  const pickedPacks = view === "list" ? Object.values(picked).reduce((n, quarters) => n + quarters / 4, 0) : 0;
   useFreshCart();
 
   // Opened from a dashboard's "order for this person" link.
@@ -88,7 +92,7 @@ export default function Catalog() {
             This phone or computer saved them on {savedOn}. Your order will use today's prices.
           </Notice>
         )}
-        {shop.isDistributor && products && <OrderSteps products={products} totalPacks={totalPacksInCart} />}
+        {shop.isDistributor && products && <OrderSteps products={products} totalPacks={totalPacksInCart + pickedPacks} />}
       </div>
 
       {!products && error && (
@@ -111,7 +115,7 @@ export default function Catalog() {
       )}
 
       {products && products.length > 0 && (view === "list" ? (
-        <QuickOrder products={products} isDistributor={shop.isDistributor} packsInCart={totalPacksInCart} onAddAll={addAll} />
+        <QuickOrder products={products} isDistributor={shop.isDistributor} packsInCart={totalPacksInCart} amounts={picked} setAmounts={setPicked} onAddAll={addAll} />
       ) : (
         <div className="flex flex-col gap-3 sm:gap-4">
           {products.filter((p) => p.variants.length > 0).map((p, i) => (

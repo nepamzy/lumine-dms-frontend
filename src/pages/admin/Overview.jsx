@@ -9,6 +9,13 @@ import MoneyByMonth from "../../components/admin/MoneyByMonth";
 import MoneySources from "../../components/admin/MoneySources";
 import NeedsYou, { todo } from "../../components/admin/NeedsYou";
 import OnTheShelf from "../../components/admin/OnTheShelf";
+import { KINDS, personLink, shownName, teamTab } from "../../components/admin/book";
+
+// Everybody with an account, for the list of who is in a state.
+const everyone = (customers, team) => [
+  ...(team || []).filter((d) => d.approval_status === "approved").map((d) => ({ id: d.id, name: shownName(d), kind: KINDS[d.distributor_type], state: d.state, to: personLink(teamTab(d.distributor_type), d.id) })),
+  ...(customers || []).map((c) => ({ id: c.id, name: shownName(c), kind: c.assigned_distributor_id ? `Customer, with ${c.assigned_distributor_name || c.assigned_distributor_full_name}` : "Customer, no sales rep yet", state: c.state, to: personLink("customers", c.id) })),
+];
 
 // Each part loads by itself, so one slow or failed answer never blanks the rest.
 export default function Overview({ orders, team, customers, batches, audit }) {
@@ -47,7 +54,13 @@ export default function Overview({ orders, team, customers, batches, audit }) {
       </Loaded>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,23rem)] items-start">
-        <Loaded from={sources} rows={1} rowClass="h-80">{(rows) => <MoneySources rows={rows} />}</Loaded>
+        <Loaded from={sources} rows={1} rowClass="h-80">
+          {(rows) => (
+            <Loaded from={sales} rows={1} rowClass="h-80">
+              {(s) => <MoneySources rows={rows} byState={s.byState} people={everyone(customers.data, team.data)} />}
+            </Loaded>
+          )}
+        </Loaded>
         {stock.data ? <OnTheShelf stock={stock.data.stockByProduct} low={stock.data.lowStock} sold={sales.data?.byProduct} /> : stock.error ? null : <Skeleton className="h-80 !rounded-card" />}
       </div>
     </div>

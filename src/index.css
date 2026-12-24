@@ -173,6 +173,15 @@
   border-radius: 8px;
 }
 
+/* A fridge ticket spells out "pack of 24 x 35cl" on two lines where the shelf
+   edge is tall enough for them, and gives just the size where it isn't. */
+.fridge-rail { container-type: size; }
+.ticket-pack { display: none; }
+@container (min-width: 190px) and (min-height: 31px) {
+  .ticket-pack { display: block; }
+  .ticket-size { display: none; }
+}
+
 /* The fridge light coming on: the one page-load moment on the home page. */
 @keyframes light-on {
   0% { opacity: 0.86; }

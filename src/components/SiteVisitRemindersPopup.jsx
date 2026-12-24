@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useCart } from "../context/CartContext";
 import { listMyOrders, listExpiringOrders } from "../api/orders";
 import { usePopupTurn } from "../hooks/usePopupTurn";
+import { seesOthers, worthWarning } from "../utils/expiry";
 import { flavourList } from "../utils/flavours";
 import { Badge, Button, Modal, ProgressBar } from "./ui";
 import Money from "./Money";
@@ -38,11 +39,7 @@ export default function SiteVisitRemindersPopup() {
         .catch(() => {});
     }
     listExpiringOrders()
-      .then((rows) => {
-        // Green means more than 40 of its 50 days are left. That isn't news.
-        const soon = rows.filter((r) => r.band !== "green").sort((a, b) => a.daysRemaining - b.daysRemaining);
-        setExpiring(soon[0] || null);
-      })
+      .then((rows) => setExpiring(worthWarning(rows)[0] || null))
       .catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
@@ -83,11 +80,11 @@ export default function SiteVisitRemindersPopup() {
       {expiring && (
         <div className={unpaid ? "mt-4 pt-4 border-t border-frost-200" : ""}>
           <Badge tone={expiring.band === "red" ? "danger" : "warning"} icon="clock">
-            {expiring.daysRemaining < 0 ? "Expired" : `${expiring.daysRemaining} ${expiring.daysRemaining === 1 ? "day" : "days"} to expiry`}
+            {expiring.daysRemaining <= 0 ? "Expired" : `${expiring.daysRemaining} ${expiring.daysRemaining === 1 ? "day" : "days"} to expiry`}
           </Badge>
           <p className="text-[15px] mt-2">
             {flavourList(expiring.product_names)}
-            {user.role !== "customer" && <> for {expiring.customer_name}</>}, order {expiring.order_number}.
+            {seesOthers(user) && <> for {expiring.customer_name}</>}, order {expiring.order_number}.
           </p>
         </div>
       )}

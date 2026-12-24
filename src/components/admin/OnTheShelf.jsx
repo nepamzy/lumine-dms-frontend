@@ -35,7 +35,7 @@ export default function OnTheShelf({ stock, sold, low, className = "" }) {
                   {n(p.total_stock)} in stock
                 </span>
               </p>
-              <p className="text-sm text-navy-900/70 mt-0.5">{s ? <>{n(s.units_sold)} bottles ordered so far, worth <Money whole value={s.revenue} /></> : "Not ordered yet"}</p>
+              <p className="text-sm text-navy-900/70 mt-0.5">{s ? <>{n(s.units_sold)} bottles ordered so far, worth about <Money value={Math.round(s.revenue / 100) * 100} /></> : "Not ordered yet"}</p>
             </li>
           );
         })}

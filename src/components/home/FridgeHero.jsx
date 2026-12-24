@@ -29,12 +29,12 @@ function Ticket({ variant, loading, price }) {
       {loading ? (
         <span className="skeleton block w-[3.4em] h-[0.9em]" />
       ) : off ? (
-        <span className="font-bold text-[0.7em] leading-none whitespace-nowrap">Not available</span>
+        <span className="font-bold text-[max(13px,0.7em)] leading-none whitespace-nowrap">Not available</span>
       ) : (
         <>
-          <span className="lg:hidden text-[0.7em] font-bold leading-none">{variant.size}</span>{" "}
+          <span className="ticket-size text-[max(13px,0.7em)] font-bold leading-none">{variant.size}</span>{" "}
           <span className="price leading-none">{naira(price)}</span>{" "}
-          <span className="hidden lg:block text-[0.5em] leading-[1.1] font-semibold text-left whitespace-nowrap">
+          <span className="ticket-pack text-[max(13px,0.5em)] leading-[1.1] font-semibold text-left whitespace-nowrap">
             pack of{" "}
             <br />
             {packUnits(variant.size)} × {variant.size}
@@ -78,7 +78,7 @@ function Shelves({ rail, products, isDistributor, totalPacks, onPick, className 
               <span aria-hidden="true" className="absolute inset-x-[2%] top-[4%] bottom-0 rounded-lg ring-0 ring-white/0 group-hover:ring-2 group-hover:ring-white/70 group-active:bg-white/10 transition-shadow" />
               <span
                 aria-hidden="true"
-                className="absolute inset-x-0 flex justify-center text-[clamp(14px,4.7vw,27px)] lg:text-[clamp(20px,1.95vw,34px)] px-[3%]"
+                className="fridge-rail absolute inset-x-0 flex justify-center text-[clamp(14px,4.7vw,27px)] lg:text-[clamp(20px,1.95vw,34px)] px-[3%]"
                 style={{ bottom: `${(railH * 0.11 * 100) / (r1 - start)}%`, height: `${(railH * 0.76 * 100) / (r1 - start)}%` }}
               >
                 <Ticket variant={variant} loading={!variant} price={price} />
@@ -113,8 +113,8 @@ export default function FridgeHero({ products, isDistributor, totalPacks, onPick
           )}
         </div>
         <p className="mt-6 lg:mt-10 text-[15px] text-white/85 max-w-[25rem]">
-          <span className="lg:hidden">Tap any bottle to order it. Prices are for a full pack: 24 bottles of 35cl or 50cl, 12 of 1 litre.</span>
-          <span className="hidden lg:inline">Click any bottle to order it.</span>
+          <span className="lg:hidden">Tap</span>
+          <span className="hidden lg:inline">Click</span> any bottle to order it. Prices are for a full pack: 24 bottles of 35cl or 50cl, 12 of 1 litre.
         </p>
       </div>
 

@@ -109,7 +109,7 @@ function Overview({ user, orders, expiring, noAccount, nameOf, go }) {
             Tell us which account their payments should go to.
           </Notice>
         )}
-        <ExpiringSoon expiring={expiring} onOpen={() => go("expiring")} />
+        <ExpiringSoon expiring={expiring} own onOpen={() => go("expiring")} />
         <OwingCard orders={own} />
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
           <Stat label="Customers" icon="users" value={count(customers)} onClick={() => go("customers")} />
