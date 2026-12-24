@@ -39,7 +39,8 @@ export function Details({ rows }) {
   );
 }
 
-// Changes an admin can make to an account: what it is now, and one button.
+// Changes an admin can make to an account: what it is now, and one button if
+// there's something for them to do.
 export function ManageList({ children }) {
   return <ul className="panel divide-y divide-frost-200">{children}</ul>;
 }
@@ -51,7 +52,7 @@ export function ManageRow({ title, text, children }) {
         <p className="font-bold">{title}</p>
         <p className="text-[15px] text-navy-900/75">{text}</p>
       </div>
-      <div className="shrink-0">{children}</div>
+      {children && <div className="shrink-0">{children}</div>}
     </li>
   );
 }

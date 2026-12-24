@@ -7,7 +7,8 @@ const EMPTY = Array(LENGTH).fill("");
 // Six boxes for the code. It goes off by itself when the last digit is in, and
 // a pasted code fills every box.
 //   status: idle | verifying | success | error (the page puts it back to idle)
-export default function OtpInput({ status = "idle", onComplete, resetKey }) {
+//   first: digits to start with, when the code came in a link
+export default function OtpInput({ status = "idle", onComplete, resetKey, first }) {
   const [digits, setDigits] = useState(EMPTY);
   const boxes = useRef([]);
   const focus = (i) => boxes.current[Math.max(0, Math.min(i, LENGTH - 1))]?.focus();
@@ -29,6 +30,11 @@ export default function OtpInput({ status = "idle", onComplete, resetKey }) {
     if (next.every(Boolean)) onComplete(next.join(""));
     else focus(i);
   };
+
+  useEffect(() => {
+    if (first) put(0, first);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const change = (i, raw) => {
     const typed = raw.replace(/\D/g, "");

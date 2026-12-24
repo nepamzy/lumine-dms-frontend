@@ -130,6 +130,12 @@ export async function getCustomerHistory(customerId) {
   return data.data;
 }
 
+// Answers with { code, expiresAt }. The code can't be looked up again later.
+export async function makePasswordCode(customerId) {
+  const { data } = await api.post(`/admin/customers/${customerId}/password-code`);
+  return data.data;
+}
+
 export async function removeCustomer(customerId) {
   const { data } = await api.delete(`/admin/customers/${customerId}`);
   return data;

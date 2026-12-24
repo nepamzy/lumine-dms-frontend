@@ -2,14 +2,12 @@ import { useState } from "react";
 import { pingCustomer } from "../../api/distributor";
 import { useAuth } from "../../context/AuthContext";
 import { apiErrorMessage } from "../../utils/apiError";
-import { whatsappLink } from "../../utils/contact";
+import { hello, whatsappLink } from "../../utils/contact";
 import { naira } from "../../utils/naira";
 import { isSalesRep } from "../../utils/orderRules";
 import { shareUrl } from "../../utils/site";
 import { Button, Field, Modal, Notice, useToast } from "../ui";
 import Money from "../Money";
-
-const firstName = (name) => String(name || "").trim().split(/\s+/)[0];
 
 // The ways to ask a customer to finish paying. WhatsApp opens with the message
 // typed and the sender presses send; the other button sends Lumine's own
@@ -22,9 +20,8 @@ export default function RemindSheet({ customer, order, onClose }) {
   const mayPing = isSalesRep(user);
   const lumineReminds = mayPing && Boolean(customer.email);
   const link = `${shareUrl}/orders/${order.id}?pay=1`;
-  const me = firstName(user.full_name);
   const [text, setText] = useState(
-    `Hello ${firstName(customer.full_name)}, this is ${/^lumine$/i.test(me) ? me : `${me} from Lumine`}. ${naira(order.owed)} is left to pay on your order ${order.order_number}. ` +
+    `${hello(customer, user)} ${naira(order.owed)} is left to pay on your order ${order.order_number}. ` +
       (order.canSignIn ? `You can pay it here: ${link}` : "Please let me know when you're ready to pay it.") +
       " Thank you."
   );

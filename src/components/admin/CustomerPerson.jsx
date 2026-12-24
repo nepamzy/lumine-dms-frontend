@@ -11,6 +11,7 @@ import BackLink from "../dash/BackLink";
 import Loaded from "../dash/Loaded";
 import RemindSheet from "../dash/RemindSheet";
 import ConfirmAction from "./ConfirmAction";
+import PasswordCode from "./PasswordCode";
 import PersonOrders, { OrderFigures } from "./PersonOrders";
 import { AccountNo, Details, ManageList, ManageRow, PersonHead } from "./PersonParts";
 import RepPicker from "./RepPicker";
@@ -42,6 +43,7 @@ export default function CustomerPerson({ id, team, customers, orders }) {
   const repName = rep ? shownName(rep) : person.assigned_distributor_name || person.assigned_distributor_full_name;
   const inviter = find(person.referred_by_distributor_id);
   const registrar = find(person.registered_by_distributor_id);
+  const canSignIn = person.status === "active" && !person.registered_by_distributor_id;
   const list = history.data?.orders || [];
   const owing = list.filter((o) => owedOn(o) > 0);
   const oldest = owing[owing.length - 1];
@@ -105,6 +107,7 @@ export default function CustomerPerson({ id, team, customers, orders }) {
           <section>
             <SectionTitle title="Change this account" />
             <ManageList>
+              {canSignIn && <PasswordCode customer={person} name={name} waiting={history.data?.passwordCodeUntil} onMade={history.reload} />}
               <ManageRow title="Remove this account" text="They won't be able to sign in. You can bring the account back from Trash.">
                 <Button variant="danger-outline" icon="trash" onClick={() => setOpen("remove")}>Remove</Button>
               </ManageRow>

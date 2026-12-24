@@ -4,7 +4,27 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 
-    <!-- Google tag (gtag.js) — starts denied; CookieConsentPopup grants it -->
+    <!-- A link with somebody's password code in it (see PasswordCode.jsx). The code
+         comes out of the address before Google's tag below can see it, and waits
+         for VerifyResetCode.jsx. -->
+    <script>
+      function takeCode() {
+        if (!location.hash.startsWith("#to=")) return false;
+        history.replaceState({ codeLink: location.hash.slice(1) }, "", location.pathname);
+        return true;
+      }
+      takeCode();
+      // Lumine was already open on that page, so the link didn't load anything.
+      // Start again with the code, before the page or Google's tag hears of it.
+      addEventListener("popstate", (e) => {
+        if (!takeCode()) return;
+        e.stopImmediatePropagation();
+        location.reload();
+      });
+    </script>
+
+    <!-- Google tag (gtag.js) — starts denied; CookieConsentPopup grants it, and
+         AuthContext turns it off for the team -->
     <script async src="https://www.googletagmanager.com/gtag/js?id=G-K439MM1R9Q"></script>
     <script>
       window.dataLayer = window.dataLayer || [];

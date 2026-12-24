@@ -27,6 +27,12 @@ export function AuthProvider({ children }) {
     })();
   }, []);
 
+  // Google Analytics (index.html) counts shoppers. The team's own pages, and the
+  // messages they send customers, aren't for it.
+  useEffect(() => {
+    window["ga-disable-G-K439MM1R9Q"] = Boolean(user && user.role !== "customer");
+  }, [user]);
+
   const login = useCallback(async (email, password) => {
     await authApi.login(email, password);
     // authApi.login's user row doesn't include joined fields like
