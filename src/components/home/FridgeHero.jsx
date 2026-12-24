@@ -32,10 +32,10 @@ function Ticket({ variant, loading, price }) {
         <span className="font-bold text-[0.7em] leading-none whitespace-nowrap">Not available</span>
       ) : (
         <>
-          <span className="lg:hidden text-[0.7em] font-bold leading-none">{variant.size}</span>
-          <span className="price leading-none">{naira(price)}</span>
+          <span className="lg:hidden text-[0.7em] font-bold leading-none">{variant.size}</span>{" "}
+          <span className="price leading-none">{naira(price)}</span>{" "}
           <span className="hidden lg:block text-[0.5em] leading-[1.1] font-semibold text-left whitespace-nowrap">
-            pack of
+            pack of{" "}
             <br />
             {packUnits(variant.size)} × {variant.size}
           </span>
