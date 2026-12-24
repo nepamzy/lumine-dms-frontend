@@ -1,189 +1,154 @@
-import { useEffect, useState } from "react";
-import { listTrash, restoreUser, listDeletedOrders, restoreOrder } from "../../api/admin";
-import { getPaymentBand, getPaymentBandStyles } from "../../utils/paymentStatus";
-import Money from "../../components/Money";
+import { useState } from "react";
+import { listDeletedOrders, listTrash, restoreOrder, restoreUser } from "../../api/admin";
+import useLoad from "../../hooks/useLoad";
 import { useUrlState } from "../../hooks/useUrlState";
+import { apiErrorMessage } from "../../utils/apiError";
+import { day } from "../../utils/dates";
+import { groupOrderItems } from "../../utils/pricing";
+import { Badge, Button, EmptyState, Notice, SearchBox, SectionTitle, Segmented, useToast } from "../../components/ui";
+import Money from "../../components/Money";
+import Loaded from "../../components/dash/Loaded";
+import { findIn } from "../../components/dash/OrderBrowser";
+import PaidBadge from "../../components/dash/PaidBadge";
+import { itemsText } from "../../components/admin/PersonOrders";
+import { KINDS } from "../../components/admin/book";
 
-export default function Trash() {
-  const [tab, setTab] = useUrlState("trash", "users");
+const kindOf = (r) => (r.role === "distributor" ? KINDS[r.distributor_type] : KINDS[r.role] || r.role);
+const nameOf = (r) => r.distributor_business_name || r.customer_business_name || r.full_name;
 
+// Accounts and orders that were removed. All of it can come back.
+export default function Trash({ reloadAll }) {
+  const [tab, setTab] = useUrlState("trash", "users", ["users", "orders"]);
   return (
-    <div>
-      <h2 className="font-display font-bold text-xl text-navy-900 mb-2">Trash</h2>
-      <p className="text-sm text-navy-900/70 mb-5">
-        Nothing here is destroyed — everything can be restored to exactly where it was.
-      </p>
-
-      <div className="flex gap-2 mb-5 border-b border-navy-900/10">
-        {[
-          { key: "users", label: "Users" },
-          { key: "orders", label: "Orders" },
-        ].map((t) => (
-          <button
-            key={t.key}
-            onClick={() => setTab(t.key)}
-            className={`px-4 py-2 text-sm font-semibold border-b-2 -mb-px transition-colors ${
-              tab === t.key ? "border-gold-500 text-navy-900" : "border-transparent text-navy-900/70 hover:text-navy-900"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      {tab === "users" ? <UsersTab /> : <OrdersTab />}
-    </div>
+    <section>
+      <SectionTitle title="Trash">Nothing here is destroyed. Bring back any account or order and it returns as it was.</SectionTitle>
+      <Segmented label="What to show" options={[{ value: "users", label: "Accounts" }, { value: "orders", label: "Orders" }]} value={tab} onChange={setTab} className="mb-4 w-full sm:w-auto" />
+      {tab === "users" ? <People reloadAll={reloadAll} /> : <Orders reloadAll={reloadAll} />}
+    </section>
   );
 }
 
-function UsersTab() {
-  const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [restoringId, setRestoringId] = useState(null);
+// Brings one thing back at a time and keeps the reason on screen if it can't.
+function useRestore(load, reloadAll) {
+  const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
-
-  const refresh = () => listTrash().then(setRows).finally(() => setLoading(false));
-
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const roleLabel = (row) => {
-    if (row.role === "customer") return "Customer";
-    if (row.role === "distributor") return row.distributor_type === "distributor" ? "Distributor" : "Sales Rep";
-    return row.role;
-  };
-
-  const handleRestore = async (row) => {
+  const restore = async (id, work, message) => {
+    setBusy(id);
     setError(null);
-    setRestoringId(row.id);
     try {
-      await restoreUser(row.id);
-      await refresh();
+      await work();
+      await Promise.all([load.reload(), reloadAll()]);
     } catch (err) {
-      setError(err.response?.data?.message || "Couldn't restore this account.");
+      setError({ id, text: apiErrorMessage(err, message) });
     } finally {
-      setRestoringId(null);
+      setBusy(null);
     }
   };
-
-  if (loading) return <p className="text-navy-900/70">Loading…</p>;
-  if (rows.length === 0) return <p className="text-navy-900/70">No removed accounts.</p>;
-
-  return (
-    <div className="flex flex-col gap-3">
-      {error && <p className="text-status-danger text-sm">{error}</p>}
-      {rows.map((r) => (
-        <div key={r.id} className="bg-white rounded-card shadow-card p-4 flex items-center justify-between gap-4">
-          <div>
-            <p className="font-semibold text-navy-900">
-              {r.distributor_business_name || r.customer_business_name || r.full_name}
-            </p>
-            <p className="text-xs text-navy-900/70">
-              {r.full_name}{r.email ? ` · ${r.email}` : ""} · {r.phone}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="text-right">
-              <span className="text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full bg-navy-900/10 text-navy-900/70">
-                {roleLabel(r)}
-              </span>
-              <p className="text-[11px] text-navy-900/40 mt-1">Removed {new Date(r.deleted_at).toLocaleDateString()}</p>
-            </div>
-            <button
-              onClick={() => handleRestore(r)}
-              disabled={restoringId === r.id}
-              className="bg-navy-800 text-cream-50 text-xs font-bold px-3 py-2 rounded-md hover:bg-gold-500 hover:text-navy-900 transition-colors disabled:opacity-50 whitespace-nowrap"
-            >
-              {restoringId === r.id ? "Restoring…" : "Restore"}
-            </button>
-          </div>
-        </div>
-      ))}
-    </div>
-  );
+  return { busy, error, restore };
 }
 
-function OrdersTab() {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [restoringId, setRestoringId] = useState(null);
-  const [error, setError] = useState(null);
-  const [notice, setNotice] = useState(null);
-
-  const refresh = () => listDeletedOrders().then(setOrders).finally(() => setLoading(false));
-
-  useEffect(() => {
-    refresh();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  const handleRestore = async (order) => {
-    setError(null);
-    setNotice(null);
-    setRestoringId(order.id);
-    try {
-      const result = await restoreOrder(order.id);
-      if (result.data?.stockWasReleased) {
-        setNotice(
-          `${order.order_number} restored — its stock was released back to inventory when it was deleted, so verify availability before treating it as fulfillable again.`
-        );
-      }
-      await refresh();
-    } catch (err) {
-      setError(err.response?.data?.message || "Couldn't restore this order.");
-    } finally {
-      setRestoringId(null);
-    }
-  };
-
-  if (loading) return <p className="text-navy-900/70">Loading…</p>;
-  if (orders.length === 0) return <p className="text-navy-900/70">No removed orders.</p>;
-
+function People({ reloadAll }) {
+  const toast = useToast();
+  const load = useLoad(listTrash);
+  const { busy, error, restore } = useRestore(load, reloadAll);
+  const [q, setQ] = useState("");
   return (
-    <div className="flex flex-col gap-3">
-      {error && <p className="text-status-danger text-sm">{error}</p>}
-      {notice && <p className="text-status-warning text-sm bg-gold-500/10 rounded-md p-3">{notice}</p>}
-      {orders.map((order) => {
-        const band = getPaymentBand(order.payment?.percent ?? 0);
-        const styles = getPaymentBandStyles(band);
+    <Loaded from={load} rowClass="h-[84px]" empty={<EmptyState icon="trash" title="No removed accounts">Accounts you remove wait here in case you need them back.</EmptyState>}>
+      {(rows) => {
+        const found = rows.filter((r) => findIn(q, r.full_name, nameOf(r), r.phone, r.email));
         return (
-          <div key={order.id} className="bg-white rounded-card shadow-card p-4">
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <p className="font-semibold text-navy-900">{order.order_number}</p>
-                <p className="text-xs text-navy-900/70">
-                  {order.customer_name} · {new Date(order.created_at).toLocaleDateString()} · <Money value={order.total_amount} /> ·{" "}
-                  <span className="capitalize">{order.status === "pending" ? "Order Confirmed" : order.status}</span>
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={`text-[11px] font-bold uppercase tracking-wide px-2 py-1 rounded-full whitespace-nowrap ${styles.bg} ${styles.text}`}>
-                  {Math.round(order.payment?.percent ?? 0)}% paid
-                </span>
-                <button
-                  onClick={() => handleRestore(order)}
-                  disabled={restoringId === order.id}
-                  className="bg-navy-800 text-cream-50 text-xs font-bold px-3 py-2 rounded-md hover:bg-gold-500 hover:text-navy-900 transition-colors disabled:opacity-50 whitespace-nowrap"
-                >
-                  {restoringId === order.id ? "Restoring…" : "Restore"}
-                </button>
-              </div>
-            </div>
-            {order.items?.length > 0 && (
-              <ul className="mt-3 pt-3 border-t border-navy-900/10 text-xs text-navy-900/70 flex flex-col gap-1">
-                {order.items.map((item, i) => (
-                  <li key={i}>
-                    {item.product_name} {item.variant_size ? `(${item.variant_size})` : ""} × {item.quantity} — <Money value={item.line_total} />
+          <>
+            {rows.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="Search a name or phone" className="mb-3" />}
+            {found.length === 0 && <p className="panel p-5 text-[15px]">Nobody matches “{q}”.</p>}
+            {found.length > 0 && (
+              <ul className="panel divide-y divide-frost-200">
+                {found.map((r) => (
+                  <li key={r.id} className="p-4 sm:px-5">
+                    <div className="flex items-center gap-4">
+                      <div className="flex-1 min-w-0">
+                        <p className="flex flex-wrap items-center gap-x-2 gap-y-1"><span className="font-bold leading-snug break-words">{nameOf(r)}</span><Badge>{kindOf(r)}</Badge></p>
+                        <p className="text-[15px] text-navy-900/70">{[nameOf(r) !== r.full_name && r.full_name, r.phone].filter(Boolean).join(", ")}</p>
+                        <p className="text-sm text-navy-900/70">Removed {day(r.deleted_at)}</p>
+                      </div>
+                      <Button variant="outline" icon="arrow-counter-clockwise" loading={busy === r.id} disabled={Boolean(busy)} aria-label={`Bring back ${nameOf(r)}`}
+                        onClick={() => restore(r.id, () => restoreUser(r.id).then(() => toast(`${nameOf(r)} is back`)), "Couldn't bring this account back. Please try again.")}>
+                        Bring back
+                      </Button>
+                    </div>
+                    {error?.id === r.id && <Notice tone="danger" className="mt-3">{error.text}</Notice>}
                   </li>
                 ))}
               </ul>
             )}
-            <p className="text-[11px] text-navy-900/40 mt-2">Removed {new Date(order.deleted_at).toLocaleDateString()}</p>
-          </div>
+          </>
         );
-      })}
-    </div>
+      }}
+    </Loaded>
+  );
+}
+
+function Orders({ reloadAll }) {
+  const toast = useToast();
+  const load = useLoad(listDeletedOrders);
+  const { busy, error, restore } = useRestore(load, reloadAll);
+  const [checkStock, setCheckStock] = useState(null);
+  const [q, setQ] = useState("");
+  return (
+    <>
+      {checkStock && (
+        <Notice tone="warning" role="status" title={`${checkStock} is back. Check the stock before you send it`} className="mb-4">
+          Its bottles went back on the shelf when it was deleted, so they may have been sold to somebody else since.
+        </Notice>
+      )}
+      <Loaded from={load} rowClass="h-[110px]" empty={<EmptyState icon="trash" title="No removed orders">Orders you delete wait here in case you need them back.</EmptyState>}>
+        {(rows) => {
+          const found = rows.filter((o) => findIn(q, o.order_number, o.customer_name));
+          return (
+            <>
+              {rows.length > 6 && <SearchBox value={q} onChange={setQ} placeholder="Search a name or order number" className="mb-3" />}
+              {found.length === 0 && <p className="panel p-5 text-[15px]">No order matches “{q}”.</p>}
+              {found.length > 0 && (
+                <ul className="panel divide-y divide-frost-200">
+                  {found.map((o) => (
+                    <li key={o.id} className="p-4 sm:px-5">
+                      <div className="flex items-start justify-between gap-4">
+                        <div className="min-w-0">
+                          <p className="font-bold leading-snug break-words">{o.customer_name}</p>
+                          <p className="text-[15px] text-navy-900/70 tnum">{o.order_number}, <span className="whitespace-nowrap">placed {day(o.created_at)}</span></p>
+                          <p className="text-sm text-navy-900/70">Removed {day(o.deleted_at)}</p>
+                        </div>
+                        <div className="shrink-0 flex flex-col items-end gap-1">
+                          <p className="price text-xl leading-tight"><Money value={o.total_amount} /></p>
+                          <PaidBadge percent={o.payment?.percent} />
+                          {o.status === "cancelled" && <Badge>Cancelled</Badge>}
+                        </div>
+                      </div>
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+                        <p className="text-[15px] text-navy-900/75 flex-1 min-w-[12rem]">{itemsText(groupOrderItems(o.items).map((i) => ({ productName: i.product_name, size: i.variant_size, quantity: i.quantity })))}</p>
+                        <Button variant="outline" icon="arrow-counter-clockwise" loading={busy === o.id} disabled={Boolean(busy)} aria-label={`Bring back order ${o.order_number}`}
+                          onClick={() =>
+                            restore(
+                              o.id,
+                              async () => {
+                                const result = await restoreOrder(o.id);
+                                if (result.data?.stockWasReleased) setCheckStock(o.order_number);
+                                toast(`${o.order_number} is back in Orders`);
+                              },
+                              "Couldn't bring this order back. Please try again."
+                            )
+                          }>
+                          Bring back
+                        </Button>
+                      </div>
+                      {error?.id === o.id && <Notice tone="danger" className="mt-3">{error.text}</Notice>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
+          );
+        }}
+      </Loaded>
+    </>
   );
 }

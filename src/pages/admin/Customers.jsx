@@ -1,145 +1,94 @@
-import { useEffect, useState } from "react";
-import { listCustomers, listDistributors, reassignCustomerDistributor, getCustomerHistory, removeCustomer } from "../../api/admin";
-import ActivityHistoryModal from "../../components/ActivityHistoryModal";
+import { useMemo, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { useUrlState } from "../../hooks/useUrlState";
+import { Badge, Button, EmptyState, Icon, SearchBox, SectionTitle } from "../../components/ui";
+import Loaded from "../../components/dash/Loaded";
+import { useMore } from "../../components/dash/MoreRows";
+import { findIn } from "../../components/dash/OrderBrowser";
+import CustomerPerson from "../../components/admin/CustomerPerson";
+import { AccountNo } from "../../components/admin/PersonParts";
+import RepPicker from "../../components/admin/RepPicker";
+import { personLink, shownName } from "../../components/admin/book";
 
-export default function Customers() {
-  const [customers, setCustomers] = useState([]);
-  const [distributors, setDistributors] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [savingId, setSavingId] = useState(null);
-  const [removingId, setRemovingId] = useState(null);
-  const [historyFor, setHistoryFor] = useState(null); // customer id currently open in modal
-  const [historyData, setHistoryData] = useState(null);
-  const [historyLoading, setHistoryLoading] = useState(false);
+const repOf = (c) => c.assigned_distributor_name || c.assigned_distributor_full_name;
 
-  const refresh = () => listCustomers().then(setCustomers);
+export default function Customers({ team, customers, orders }) {
+  const [params] = useSearchParams();
+  const person = params.get("person");
+  if (person) return <CustomerPerson key={person} id={person} team={team} customers={customers} orders={orders} />;
+  return (
+    <section>
+      <SectionTitle title="Customers">Everyone who buys from Lumine, and who looks after them.</SectionTitle>
+      <Loaded from={customers} rowClass="h-[84px]" empty={<EmptyState icon="users" title="No customers yet">Customers show here as soon as they sign up, or a sales rep registers them.</EmptyState>}>
+        {(list) => <Book list={list} team={team} customers={customers} />}
+      </Loaded>
+    </section>
+  );
+}
 
-  useEffect(() => {
-    setLoading(true);
-    Promise.all([
-      refresh(),
-      // Both sales reps and true distributors are valid reassignment
-      // targets — a true distributor can now place orders on behalf of a
-      // customer assigned to them too, same as a sales rep always could.
-      listDistributors("approved").then(setDistributors),
-    ]).finally(() => setLoading(false));
-  }, []);
+function Book({ list, team, customers }) {
+  const [q, setQ] = useUrlState("q", "");
+  const [who, setWho] = useUrlState("with", "all");
+  const [choosing, setChoosing] = useState(null);
 
-  const handleReassign = async (customerId, distributorId) => {
-    setSavingId(customerId);
-    try {
-      await reassignCustomerDistributor(customerId, distributorId || null);
-      await refresh();
-    } finally {
-      setSavingId(null);
-    }
-  };
+  // One line per person who looks after somebody, with how many they have.
+  const reps = useMemo(() => {
+    const by = new Map();
+    list.forEach((c) => {
+      if (!c.assigned_distributor_id) return;
+      const r = by.get(c.assigned_distributor_id) || { id: c.assigned_distributor_id, name: repOf(c), count: 0 };
+      r.count += 1;
+      by.set(r.id, r);
+    });
+    return [...by.values()].sort((a, b) => a.name.localeCompare(b.name));
+  }, [list]);
+  const alone = list.filter((c) => !c.assigned_distributor_id).length;
 
-  const handleRemove = async (customerId, name) => {
-    if (!window.confirm(`Remove ${name}? They can sign up fresh again, but this account's history moves to Trash.`)) return;
-    setRemovingId(customerId);
-    try {
-      await removeCustomer(customerId);
-      await refresh();
-    } finally {
-      setRemovingId(null);
-    }
-  };
-
-  const openHistory = async (customerId) => {
-    setHistoryFor(customerId);
-    setHistoryLoading(true);
-    try {
-      const data = await getCustomerHistory(customerId);
-      setHistoryData(data);
-    } finally {
-      setHistoryLoading(false);
-    }
-  };
-
-  const closeHistory = () => {
-    setHistoryFor(null);
-    setHistoryData(null);
-  };
+  const found = list.filter(
+    (c) =>
+      (who === "all" || (who === "nobody" ? !c.assigned_distributor_id : c.assigned_distributor_id === who)) &&
+      findIn(q, c.full_name, c.business_name, c.phone, c.email, c.state, c.local_government, c.delivery_address)
+  );
+  const { visible, more } = useMore(found, 25, `${q}|${who}`);
 
   return (
-    <div>
-      <h2 className="font-display font-bold text-xl text-navy-900 mb-5">Customers</h2>
-
-      {loading ? (
-        <p className="text-navy-900/70">Loading…</p>
-      ) : customers.length === 0 ? (
-        <p className="text-navy-900/70">No customers yet.</p>
+    <>
+      <div className="flex flex-col sm:flex-row gap-3 mb-4">
+        <SearchBox value={q} onChange={setQ} placeholder="Search a name, phone or place" className="flex-1" />
+        <select aria-label="Whose customers to show" value={who} onChange={(e) => setWho(e.target.value)} className="input sm:!w-64 font-semibold">
+          <option value="all">Everyone ({list.length})</option>
+          {(alone > 0 || who === "nobody") && <option value="nobody">No sales rep ({alone})</option>}
+          {reps.map((r) => <option key={r.id} value={r.id}>With {r.name} ({r.count})</option>)}
+        </select>
+      </div>
+      {found.length === 0 ? (
+        <EmptyState icon="magnifying-glass" title="No customers match" action={<Button variant="outline" onClick={() => { setQ(""); setWho("all"); }}>Show everyone</Button>} />
       ) : (
-        <div className="flex flex-col gap-3">
-          {customers.map((c) => (
-            <div
-              key={c.id}
-              onClick={() => openHistory(c.id)}
-              className="bg-white rounded-card shadow-card p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4 cursor-pointer hover:shadow-md transition-shadow"
-            >
-              <div>
-                <p className="font-semibold text-navy-900">
-                  {c.business_name || c.full_name}
-                  {c.prior_accounts_count > 0 && (
-                    <span className="text-navy-900/40 font-normal"> (User {Number(c.prior_accounts_count) + 1})</span>
-                  )}
+        <ul className="panel divide-y divide-frost-200">
+          {visible.map((c) => (
+            <li key={c.id} className="relative flex items-center gap-4 p-4 sm:px-5 hover:bg-frost-50 transition-colors">
+              <div className="flex-1 min-w-0">
+                <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <Link to={personLink("customers", c.id)} state={{ inside: true }} className="font-bold leading-snug break-words after:absolute after:inset-0">{shownName(c)}</Link>
+                  <AccountNo person={c} />
+                  {c.status !== "active" && <Badge tone="danger">Not active</Badge>}
                 </p>
-                <p className="text-xs text-navy-900/70">
-                  {c.full_name}{c.email ? ` · ${c.email}` : ""} · {c.phone}
-                </p>
-                <p className="text-xs text-navy-900/70">
-                  {c.delivery_address ? `${c.delivery_address}, ` : ""}
-                  <span className="font-semibold">
-                    {c.local_government ? `${c.local_government}, ` : ""}
-                    {c.state}
-                  </span>
-                </p>
-                {c.referred_by_distributor_id && (
-                  <p className="text-[11px] text-navy-900/40 mt-0.5">
-                    Originally referred by a sales rep or distributor
-                  </p>
-                )}
+                <p className="text-[15px] text-navy-900/70">{[shownName(c) !== c.full_name && c.full_name, c.phone].filter(Boolean).join(", ")}</p>
+                <p className="text-sm text-navy-900/70">{[c.local_government, c.state].filter(Boolean).join(", ")}</p>
+                {c.assigned_distributor_id && <p className="sm:hidden text-sm text-navy-900/70">With {repOf(c)}</p>}
               </div>
-
-              <div className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                <span className="text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full bg-green-500/15 text-green-700 whitespace-nowrap">
-                  {c.status}
-                </span>
-                <select
-                  value={c.assigned_distributor_id || ""}
-                  disabled={savingId === c.id}
-                  onChange={(e) => handleReassign(c.id, e.target.value)}
-                  className="text-xs border border-navy-900/15 rounded-md px-2 py-1.5 disabled:opacity-50"
-                >
-                  <option value="">Unassigned</option>
-                  {distributors.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.business_name || d.full_name} ({d.distributor_type === "distributor" ? "Distributor" : "Sales Rep"})
-                    </option>
-                  ))}
-                </select>
-                <button
-                  disabled={removingId === c.id}
-                  onClick={() => handleRemove(c.id, c.business_name || c.full_name)}
-                  className="text-status-danger font-semibold text-xs disabled:opacity-50"
-                >
-                  Remove
-                </button>
-              </div>
-            </div>
+              {c.assigned_distributor_id ? (
+                <span className="max-sm:hidden text-[15px] text-navy-900/75 text-right">with {repOf(c)}</span>
+              ) : (
+                <Button size="sm" variant="outline" className="relative z-10 !min-h-[44px]" aria-label={`Choose a rep for ${shownName(c)}`} onClick={() => setChoosing(c)}>Choose a rep</Button>
+              )}
+              <Icon name="caret-right" size={18} className={`text-navy-900/40 ${c.assigned_distributor_id ? "" : "max-sm:hidden"}`} />
+            </li>
           ))}
-        </div>
+        </ul>
       )}
-
-      {historyFor && (
-        <ActivityHistoryModal
-          type="customer"
-          data={historyData}
-          loading={historyLoading}
-          onClose={closeHistory}
-        />
-      )}
-    </div>
+      {more}
+      {choosing && <RepPicker customer={choosing} team={team} customers={customers} onClose={() => setChoosing(null)} />}
+    </>
   );
 }

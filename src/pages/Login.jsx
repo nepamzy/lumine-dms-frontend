@@ -1,88 +1,78 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link, Navigate, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import Seo from "../components/Seo";
-import PasswordInput from "../components/PasswordInput";
+import { afterSignIn } from "../utils/afterSignIn";
 import { apiErrorMessage } from "../utils/apiError";
+import AuthShell from "../components/AuthShell";
+import PasswordInput from "../components/PasswordInput";
+import Seo from "../components/Seo";
+import { Button, Field, Notice } from "../components/ui";
 
 export default function Login() {
-  const [email, setEmail] = useState("");
+  const { user, login } = useAuth();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const from = state?.from;
+  const [email, setEmail] = useState(state?.email || "");
   const [password, setPassword] = useState("");
   const [error, setError] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError(null);
-    setSubmitting(true);
+    setBusy(true);
     try {
-      const user = await login(email, password);
-      const dest = user.role === "admin" ? "/admin" : user.role === "distributor" ? "/distributor" : "/catalog";
-      navigate(dest);
+      const signedIn = await login(email, password);
+      navigate(afterSignIn(signedIn, from), { replace: Boolean(from) });
     } catch (err) {
       setError(apiErrorMessage(err, "Couldn't sign you in. Check your details and try again."));
-    } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
+  if (user && !busy) return <Navigate to={afterSignIn(user, from)} replace />;
+
   return (
-    <div className="max-w-sm mx-auto px-6 py-16">
+    <AuthShell title="Welcome back">
       <Seo title="Login" description="Sign in to your Lumine account." path="/login" />
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Welcome back</h1>
-      <p className="text-navy-900/70 text-sm mb-8">Sign in to your Lumine account.</p>
+      <p className="mt-3 text-navy-900/80">
+        {from?.startsWith("/checkout")
+          ? "Sign in to finish your order. Your cart is safe."
+          : from?.startsWith("/orders/")
+            ? "Sign in to see that order."
+            : "Sign in to order, pay and follow your deliveries."}
+      </p>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div>
-          <label htmlFor="login-email" className="text-xs font-semibold text-navy-900/70 block mb-1">
-            Email or Phone
-          </label>
-          <input
-            id="login-email"
-            type="text"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full border border-navy-900/15 rounded-md px-3 py-2.5 text-sm"
-          />
-        </div>
-        <div>
-          <div className="flex items-baseline justify-between mb-1">
-            <label htmlFor="login-password" className="text-xs font-semibold text-navy-900/70">
-              Password
-            </label>
-            <Link to="/forgot-password" className="text-xs font-semibold text-navy-800 underline">
-              Forgot password?
-            </Link>
-          </div>
-          <PasswordInput
-            id="login-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-navy-900/15 rounded-md px-3 py-2.5 text-sm"
-          />
-        </div>
-
-        {error && <p className="text-status-danger text-sm">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-navy-800 text-cream-50 font-bold text-sm py-3 rounded-md hover:bg-gold-500 hover:text-navy-900 transition-colors disabled:opacity-50"
-        >
-          {submitting ? "Signing in…" : "Sign In"}
-        </button>
+      <form onSubmit={submit} className="mt-7 flex flex-col gap-5">
+        <Field label="Email or phone number">
+          {(p) => (
+            <input
+              {...p}
+              type="text"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="input"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck="false"
+            />
+          )}
+        </Field>
+        <Field label="Password">
+          {(p) => <PasswordInput {...p} required value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />}
+        </Field>
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Button type="submit" size="lg" full loading={busy}>Sign in</Button>
+        <Link to="/forgot-password" state={{ email }} className="link self-center py-2.5">I forgot my password</Link>
       </form>
 
-      <p className="text-sm text-navy-900/70 mt-6">
-        New to Lumine?{" "}
-        <Link to="/register" className="text-navy-800 font-semibold underline">
-          Create an account
-        </Link>
-      </p>
-    </div>
+      <div className="mt-8 pt-6 border-t border-frost-200 flex flex-wrap items-center justify-between gap-3">
+        <p className="text-[15px]">New to Lumine?</p>
+        <Button to="/register" state={{ from }} variant="outline">Open an account</Button>
+      </div>
+    </AuthShell>
   );
 }

@@ -1,7 +1,13 @@
 import { Suspense, lazy } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./components/Navbar";
+import TabBar from "./components/TabBar";
 import Footer from "./components/Footer";
+import OfflineNotice from "./components/OfflineNotice";
+import PageSkeleton from "./components/PageSkeleton";
+import Seo from "./components/Seo";
+import Bottle from "./components/shop/Bottle";
+import { Button } from "./components/ui";
 import ScrollToTop from "./components/ScrollToTop";
 import ProtectedRoute from "./components/ProtectedRoute";
 import SiteVisitRemindersPopup from "./components/SiteVisitRemindersPopup";
@@ -10,48 +16,65 @@ import AddressPromptPopup from "./components/AddressPromptPopup";
 import CookieConsentPopup from "./components/CookieConsentPopup";
 import InstallPromptPopup from "./components/InstallPromptPopup";
 
-// Lazy-loaded per route so heavy page-specific dependencies (three.js on
-// Home, jspdf on the dashboards, leaflet on AdminMap) only ship to visitors
-// who actually land on those routes, instead of bloating every page's load.
-const Home = lazy(() => import("./pages/Home"));
-const About = lazy(() => import("./pages/About"));
-const Catalog = lazy(() => import("./pages/Catalog"));
-const Contact = lazy(() => import("./pages/Contact"));
-const Login = lazy(() => import("./pages/Login"));
-const Register = lazy(() => import("./pages/Register"));
-const ForgotPassword = lazy(() => import("./pages/ForgotPassword"));
-const VerifyResetCode = lazy(() => import("./pages/VerifyResetCode"));
-const ResetPassword = lazy(() => import("./pages/ResetPassword"));
-const Cart = lazy(() => import("./pages/Cart"));
-const Checkout = lazy(() => import("./pages/Checkout"));
-const OrderDetail = lazy(() => import("./pages/OrderDetail"));
-const CustomerDashboard = lazy(() => import("./pages/CustomerDashboard"));
-const DistributorDashboard = lazy(() => import("./pages/DistributorDashboard"));
-const AdminDashboard = lazy(() => import("./pages/AdminDashboard"));
-const Profile = lazy(() => import("./pages/Profile"));
-
-// min-h-screen matters here, not just cosmetics — without it, the swap from
-// this fallback to a route's real (much taller) content yanks the Footer
-// down by thousands of pixels the instant the lazy chunk resolves, which is
-// exactly the kind of large, sudden shift CLS penalizes hardest. A full
-// per-route skeleton would fix this more precisely, but a tall neutral
-// fallback removes the worst of the jump for a fraction of the effort.
-function RouteFallback() {
-  return <div className="min-h-screen text-center py-24 text-navy-900/70">Loading…</div>;
+// Each page is its own download, so heavy extras (PDF receipts on orders, the
+// map in admin) only reach people who open those pages.
+//
+// When a new version of the site goes live, a tab that was already open still
+// asks for the old page files, which are gone. Reload once to pick up the new
+// version instead of showing an error.
+const RELOAD_KEY = "lumine_reloaded_at";
+function page(load) {
+  return lazy(() =>
+    load().catch((err) => {
+      let last = 0;
+      try {
+        last = Number(sessionStorage.getItem(RELOAD_KEY) || 0);
+        sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
+      } catch {
+        last = Date.now(); // can't remember, so don't risk reloading forever
+      }
+      if (navigator.onLine !== false && Date.now() - last > 30000) {
+        window.location.reload();
+        return new Promise(() => {});
+      }
+      throw err;
+    })
+  );
 }
+
+const Home = page(() => import("./pages/Home"));
+const About = page(() => import("./pages/About"));
+const Catalog = page(() => import("./pages/Catalog"));
+const Contact = page(() => import("./pages/Contact"));
+const Login = page(() => import("./pages/Login"));
+const Register = page(() => import("./pages/Register"));
+const ForgotPassword = page(() => import("./pages/ForgotPassword"));
+const VerifyResetCode = page(() => import("./pages/VerifyResetCode"));
+const ResetPassword = page(() => import("./pages/ResetPassword"));
+const Cart = page(() => import("./pages/Cart"));
+const Checkout = page(() => import("./pages/Checkout"));
+const OrderDetail = page(() => import("./pages/OrderDetail"));
+const CustomerDashboard = page(() => import("./pages/CustomerDashboard"));
+const DistributorDashboard = page(() => import("./pages/DistributorDashboard"));
+const AdminDashboard = page(() => import("./pages/AdminDashboard"));
+const Profile = page(() => import("./pages/Profile"));
 
 export default function App() {
   return (
     <div className="min-h-screen flex flex-col">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[200] focus:bg-white focus:px-4 focus:py-3 focus:rounded-ctl focus:font-bold">
+        Skip to the page
+      </a>
       <ScrollToTop />
       <Navbar />
+      <OfflineNotice />
       <SiteVisitRemindersPopup />
       <LocationConsentGate />
       <AddressPromptPopup />
       <CookieConsentPopup />
       <InstallPromptPopup />
-      <main className="flex-1">
-        <Suspense fallback={<RouteFallback />}>
+      <main id="main" className="flex-1">
+        <Suspense fallback={<PageSkeleton />}>
         <Routes>
           <Route path="/" element={<Home />} />
           <Route path="/about" element={<About />} />
@@ -64,14 +87,9 @@ export default function App() {
           <Route path="/reset-password" element={<ResetPassword />} />
           <Route path="/become-a-distributor" element={<Navigate to="/register?role=distributor" replace />} />
 
-          <Route
-            path="/cart"
-            element={
-              <ProtectedRoute allowedRoles={["customer", "distributor", "admin"]}>
-                <Cart />
-              </ProtectedRoute>
-            }
-          />
+          {/* Open to everyone: people can fill a cart first and sign in when
+              they're ready to order. */}
+          <Route path="/cart" element={<Cart />} />
           <Route
             path="/checkout"
             element={
@@ -126,14 +144,22 @@ export default function App() {
         </Suspense>
       </main>
       <Footer />
+      <TabBar />
     </div>
   );
 }
 
 function NotFound() {
   return (
-    <div className="text-center py-24">
-      <h1 className="font-display font-bold text-2xl text-navy-900">Page not found</h1>
+    <div className="max-w-page mx-auto px-6 py-16 sm:py-24 flex flex-col items-center text-center">
+      <Seo title="Page not found" path="/" />
+      <Bottle name="plain" size="50cl" alt="" className="h-56 w-auto" />
+      <h1 className="text-3xl sm:text-4xl mt-6">That page isn't on the shelf</h1>
+      <p className="mt-2 text-navy-900/80 max-w-sm">The link may be old or typed wrongly. Everything we sell is in the shop.</p>
+      <div className="mt-6 flex flex-wrap justify-center gap-3">
+        <Button to="/catalog">Go to the shop</Button>
+        <Button to="/" variant="outline">Home page</Button>
+      </div>
     </div>
   );
 }

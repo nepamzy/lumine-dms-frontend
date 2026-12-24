@@ -8,4 +8,4 @@ Disallow: /cart
 Disallow: /checkout
 Disallow: /orders
 
-Sitemap: https://www.lummine.site/sitemap.xml
+Sitemap: https://lumine-dms-frontend-vert.vercel.app/sitemap.xml

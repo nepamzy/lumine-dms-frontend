@@ -1,55 +1,55 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useInstallPrompt } from "../utils/installPrompt";
+import { usePopupTurn } from "../hooks/usePopupTurn";
+import { Button, Modal } from "./ui";
+import { Roundel } from "./ui/Brand";
+import InstallSteps from "./InstallSteps";
 
 const STORAGE_KEY = "lumine_install_prompt";
-const COOKIE_STORAGE_KEY = "lumine_cookie_consent";
+const COOKIE_KEY = "lumine_cookie_consent";
+const LOOK_AROUND_MS = 30 * 1000;
 
-function readStoredChoice() {
+const read = (key) => {
   try {
-    return localStorage.getItem(STORAGE_KEY);
+    return localStorage.getItem(key);
   } catch {
     return null;
   }
-}
+};
 
-function cookieChoiceMade() {
-  try {
-    return !!localStorage.getItem(COOKIE_STORAGE_KEY);
-  } catch {
-    return true; // localStorage unavailable — don't block this popup on it
-  }
-}
-
-// Persisted independently of CookieConsentPopup — each popup remembers its
-// own choice, so accepting/denying one has no effect on whether the other
-// still shows.
+// Offers to put Lumine on the home screen: asked once, after the cookie
+// question, and only when someone has looked around for half a minute.
 export default function InstallPromptPopup() {
-  const [choice, setChoice] = useState(() => readStoredChoice());
-  const [waitingOnCookies, setWaitingOnCookies] = useState(() => !cookieChoiceMade());
+  const [choice, setChoice] = useState(() => read(STORAGE_KEY));
+  const [ready, setReady] = useState(false);
+  const [cookiesDone, setCookiesDone] = useState(() => Boolean(read(COOKIE_KEY)));
+  const [steps, setSteps] = useState(false);
   const { canInstall, isIOS, promptInstall } = useInstallPrompt();
-  const [showIOSSteps, setShowIOSSteps] = useState(false);
 
   useEffect(() => {
-    if (!waitingOnCookies) return;
-    const onDecided = () => setWaitingOnCookies(false);
-    window.addEventListener("lumine:cookie-consent-decided", onDecided);
-    return () => window.removeEventListener("lumine:cookie-consent-decided", onDecided);
-  }, [waitingOnCookies]);
+    const t = setTimeout(() => setReady(true), LOOK_AROUND_MS);
+    const done = () => setCookiesDone(true);
+    window.addEventListener("lumine:cookie-consent-decided", done);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("lumine:cookie-consent-decided", done);
+    };
+  }, []);
 
-  if (choice || !canInstall || waitingOnCookies) return null;
+  const show = usePopupTurn("install", 4, !choice && canInstall && ready && cookiesDone);
+  if (!show) return null;
 
   const decide = (value) => {
     try {
       localStorage.setItem(STORAGE_KEY, value);
     } catch {
-      // localStorage unavailable — popup reappears next visit, acceptable fallback.
+      // can't be remembered, so it may ask again next visit
     }
     setChoice(value);
   };
-
-  const handleInstall = async () => {
+  const install = async () => {
     if (isIOS) {
-      setShowIOSSteps(true);
+      setSteps(true);
       return;
     }
     await promptInstall();
@@ -57,47 +57,29 @@ export default function InstallPromptPopup() {
   };
 
   return (
-    <div className="fixed inset-0 bg-navy-900/70 z-[95] flex items-center justify-center p-6">
-      <div className="bg-white rounded-card max-w-sm w-full p-6 text-center relative">
-        <button
-          onClick={() => decide("denied")}
-          aria-label="Close"
-          className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-full text-navy-900/40 hover:text-navy-900 hover:bg-navy-900/5 transition-colors"
-        >
-          ✕
-        </button>
-
-        {showIOSSteps ? (
-          <>
-            <h2 className="font-display font-bold text-lg text-navy-900 mb-2">Add Lumine to your Home Screen</h2>
-            <ol className="text-sm text-navy-900/70 text-left mb-5 list-decimal list-inside flex flex-col gap-2">
-              <li>Tap the Share button in Safari's toolbar</li>
-              <li>Scroll down and tap "Add to Home Screen"</li>
-              <li>Tap "Add" in the top-right corner</li>
-            </ol>
-            <button
-              onClick={() => decide("granted")}
-              className="bg-gold-500 text-navy-900 font-bold text-sm py-2.5 px-6 rounded-md hover:bg-gold-700 transition-colors"
-            >
-              Got it
-            </button>
-          </>
+    <Modal
+      size="sm"
+      title={steps ? "Three taps and it's done" : "Put Lumine on your phone"}
+      onClose={() => decide("denied")}
+      footer={
+        steps ? (
+          <Button full onClick={() => decide("granted")}>Got it</Button>
         ) : (
-          <>
-            <h2 className="font-display font-bold text-lg text-navy-900 mb-2">Install Lumine</h2>
-            <p className="text-sm text-navy-900/70 mb-5">
-              Add Lumine to your phone or computer for quick access, straight from your home screen — no browser tab
-              to find.
-            </p>
-            <button
-              onClick={handleInstall}
-              className="bg-gold-500 text-navy-900 font-bold text-sm py-2.5 px-6 rounded-md hover:bg-gold-700 transition-colors"
-            >
-              Install
-            </button>
-          </>
-        )}
-      </div>
-    </div>
+          <div className="flex gap-2.5">
+            <Button variant="outline" className="flex-1" onClick={() => decide("denied")}>No thanks</Button>
+            <Button className="flex-1" icon="download-simple" onClick={install}>{isIOS ? "Show me how" : "Install"}</Button>
+          </div>
+        )
+      }
+    >
+      {steps ? (
+        <InstallSteps />
+      ) : (
+        <div className="flex items-center gap-4">
+          <Roundel size={64} />
+          <p className="text-[15px] text-navy-900/80">Open it from your home screen like any other app. There's nothing to get from an app store.</p>
+        </div>
+      )}
+    </Modal>
   );
 }

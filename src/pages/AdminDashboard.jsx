@@ -1,75 +1,109 @@
-import { useState, lazy, Suspense } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
+import { auditHierarchyLinks, listAllOrders, listCustomers, listDistributors } from "../api/admin";
+import { getExpiringBatches } from "../api/products";
+import { useAuth } from "../context/AuthContext";
+import useLoad from "../hooks/useLoad";
+import { useUrlState } from "../hooks/useUrlState";
+import { owedOn } from "../utils/orderStage";
+import { Button, SkeletonRows } from "../components/ui";
+import DashShell from "../components/dash/DashShell";
+import FindAnything from "../components/admin/FindAnything";
+import { makeBook } from "../components/admin/book";
+import Customers from "./admin/Customers";
+import Expiring from "./admin/Expiring";
+import Orders from "./admin/Orders";
 import Overview from "./admin/Overview";
 import Products from "./admin/Products";
-import Orders from "./admin/Orders";
-import UnhandledOrders from "./admin/UnhandledOrders";
-import DistributorTypeList from "./admin/DistributorTypeList";
-import Customers from "./admin/Customers";
-import ExpiringProductBatchesList from "../components/ExpiringProductBatchesList";
-import Trash from "./admin/Trash";
-import TargetOverview from "./admin/TargetOverview";
 import SalesMonitor from "./admin/SalesMonitor";
-import { useUrlState } from "../hooks/useUrlState";
+import TargetOverview from "./admin/TargetOverview";
+import Team from "./admin/Team";
+import Trash from "./admin/Trash";
+import UnhandledOrders from "./admin/UnhandledOrders";
 
 const AdminMap = lazy(() => import("./admin/AdminMap"));
 
-const TABS = [
-  { key: "overview", label: "Overview", Component: Overview },
-  { key: "products", label: "Products", Component: Products },
-  { key: "orders", label: "Orders", Component: Orders },
-  { key: "unhandled", label: "Unhandled Orders", Component: UnhandledOrders },
-  {
-    key: "distributors",
-    label: "Distributors",
-    Component: () => <DistributorTypeList distributorType="distributor" label="Distributors" />,
-  },
-  {
-    key: "salesreps",
-    label: "Sales Reps",
-    Component: () => <DistributorTypeList distributorType="sales_rep" label="Sales Reps" />,
-  },
-  { key: "customers", label: "Customers", Component: Customers },
-  { key: "sales-monitor", label: "Sales Monitor", Component: SalesMonitor },
-  { key: "target-overview", label: "Target Overview", Component: TargetOverview },
-  { key: "expiring", label: "Expiring Batches", Component: ExpiringProductBatchesList },
-  { key: "trash", label: "Trash", Component: Trash },
-  {
-    key: "map",
-    label: "Map",
-    Component: () => (
-      <Suspense fallback={<p className="text-navy-900/70">Loading map…</p>}>
-        <AdminMap />
-      </Suspense>
-    ),
-  },
-];
+const TABS = ["overview", "orders", "unhandled", "products", "expiring", "distributors", "salesreps", "customers", "map", "sales-monitor", "target-overview", "trash"];
 
+// Orders, people and stock are loaded once and shared by every section, so
+// moving between sections is instant and the counts in the menu always agree
+// with the lists behind them.
 export default function AdminDashboard() {
-  const [activeTab, setActiveTab] = useUrlState("tab", "overview", TABS.map((t) => t.key));
-  const ActiveComponent = TABS.find((t) => t.key === activeTab).Component;
+  const { user } = useAuth();
+  const [tab, setTab] = useUrlState("tab", "overview", TABS);
+  const [finding, setFinding] = useState(false);
+  const go = (key) => setTab(key, { fresh: true });
+
+  const orders = useLoad(() => listAllOrders(), [], { every: 60000 });
+  const team = useLoad(() => listDistributors(), [], { every: 120000 });
+  const customers = useLoad(() => listCustomers(), [], { every: 120000 });
+  const batches = useLoad(() => getExpiringBatches(30));
+  const audit = useLoad(auditHierarchyLinks);
+  const book = useMemo(() => makeBook(customers.data, team.data), [customers.data, team.data]);
+  const reloadAll = () => Promise.all([orders, team, customers, audit].map((l) => l.reload()));
+
+  const waiting = (type) => (team.data || []).filter((d) => d.approval_status === "pending" && d.distributor_type === type).length;
+  const noRep = (orders.data || []).filter((o) => o.buyerKind === "customer" && !o.distributor_id && o.status !== "cancelled").length;
+  const owing = (orders.data || []).filter((o) => owedOn(o) > 0).length;
+  const alone = (customers.data || []).filter((c) => !c.assigned_distributor_id).length;
+  const broken = (audit.data?.orphanedCustomers?.length || 0) + (audit.data?.orphanedSalesReps?.length || 0);
+
+  const groups = [
+    { items: [{ key: "overview", label: "Overview", icon: "house" }] },
+    {
+      label: "Orders",
+      items: [
+        { key: "orders", label: "All orders", icon: "receipt", count: noRep, alert: true },
+        { key: "unhandled", label: "Unhandled orders", icon: "hand-coins", count: owing },
+      ],
+    },
+    {
+      label: "People",
+      items: [
+        { key: "distributors", label: "Distributors", icon: "storefront", count: waiting("distributor"), alert: true },
+        { key: "salesreps", label: "Sales reps", icon: "identification-badge", count: waiting("sales_rep"), alert: true },
+        { key: "customers", label: "Customers", icon: "users", count: alone },
+        { key: "map", label: "Map", icon: "map-trifold" },
+      ],
+    },
+    {
+      label: "Sales",
+      items: [
+        { key: "sales-monitor", label: "Sales monitor", icon: "ranking", count: broken, alert: true },
+        { key: "target-overview", label: "Target overview", icon: "target" },
+      ],
+    },
+    {
+      label: "Stock",
+      items: [
+        { key: "products", label: "Products", icon: "package" },
+        { key: "expiring", label: "Expiring batches", icon: "calendar-blank", count: batches.data?.length || 0, alert: (batches.data || []).some((b) => b.band === "red") },
+      ],
+    },
+    { items: [{ key: "trash", label: "Trash", icon: "trash" }] },
+  ];
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-10">
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Admin Dashboard</h1>
-      <p className="text-navy-900/70 text-sm mb-6">Lumine DMS control center — Bonchris Industry Nig. Ltd</p>
-
-      <div className="flex gap-1 overflow-x-auto border-b border-navy-900/10 mb-8">
-        {TABS.map((tab) => (
-          <button
-            key={tab.key}
-            onClick={() => setActiveTab(tab.key)}
-            className={`px-4 py-2.5 text-sm font-semibold border-b-2 transition-colors ${
-              activeTab === tab.key
-                ? "border-gold-500 text-navy-900"
-                : "border-transparent text-navy-900/70 hover:text-navy-900"
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      <ActiveComponent />
-    </div>
+    <DashShell
+      title={`Hello, ${(user.full_name || "").trim().split(/\s+/)[0]}`}
+      intro="Here's how Lumine is doing."
+      actions={<Button variant="outline" icon="magnifying-glass" onClick={() => setFinding(true)}>Find a person or order</Button>}
+      groups={groups}
+      tab={tab}
+      onTab={go}
+    >
+      {tab === "overview" && <Overview orders={orders} team={team} customers={customers} batches={batches} audit={audit} />}
+      {tab === "orders" && <Orders orders={orders} team={team} book={book} />}
+      {tab === "unhandled" && <UnhandledOrders orders={orders} book={book} />}
+      {tab === "distributors" && <Team key="distributor" type="distributor" team={team} customers={customers} orders={orders} />}
+      {tab === "salesreps" && <Team key="sales_rep" type="sales_rep" team={team} customers={customers} orders={orders} />}
+      {tab === "customers" && <Customers team={team} customers={customers} orders={orders} />}
+      {tab === "map" && <Suspense fallback={<SkeletonRows rows={1} className="h-[60vh]" />}><AdminMap book={book} /></Suspense>}
+      {tab === "sales-monitor" && <SalesMonitor team={team} audit={audit} />}
+      {tab === "target-overview" && <TargetOverview team={team} />}
+      {tab === "products" && <Products />}
+      {tab === "expiring" && <Expiring batches={batches} />}
+      {tab === "trash" && <Trash reloadAll={reloadAll} />}
+      {finding && <FindAnything book={book} orders={orders.data} onClose={() => setFinding(false)} />}
+    </DashShell>
   );
 }

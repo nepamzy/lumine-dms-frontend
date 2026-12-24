@@ -1,140 +1,90 @@
-import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext";
 import { listMyOrders } from "../api/orders";
-import { getPaymentBand, getPaymentBandStyles } from "../utils/paymentStatus";
+import { useAuth } from "../context/AuthContext";
+import useLoad from "../hooks/useLoad";
+import { day, dayShort } from "../utils/dates";
+import { owedOn } from "../utils/orderStage";
+import { Button, EmptyState, Icon, ProgressBar, SectionTitle } from "./ui";
 import Money from "./Money";
+import Loaded from "./dash/Loaded";
 
-// Everything about the signed-in user's OWN payments in one list: incomplete
-// orders on top (each with a Pay Now button that opens the order's payment
-// form), fully paid ones below. Payment itself
-// happens on the order page (Paystack, then automatic confirmation there) —
-// this tab is the shortcut to it.
+// What you've ordered, paid and still owe, on your own orders only. Reps and
+// distributors also get their customers' orders from the same list; those are
+// left out here, because each buyer pays for their own.
 export default function PaymentsTab() {
   const { user } = useAuth();
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
-
-  useEffect(() => {
-    listMyOrders()
-      .then(setOrders)
-      .catch(() => setError(true))
-      .finally(() => setLoading(false));
-  }, []);
-
-  // Only orders this person pays for — a sales rep's list also contains
-  // their customers' orders, which those customers pay themselves.
-  const mine = useMemo(
-    () =>
-      orders
-        .filter((o) => o.customer_id === user?.id && o.status !== "cancelled")
-        .map((o) => {
-          const total = Number(o.total_amount || 0);
-          const paid = Number(o.paid_amount || 0);
-          return { ...o, total, paid, balance: Math.max(0, total - paid) };
-        }),
-    [orders, user?.id]
-  );
-
-  // One list: orders still owing money first (oldest first — the one that
-  // blocks a new order is on top), then fully paid ones, newest first. As an
-  // order gets paid off it drops into the lower group on its own.
-  const owing = mine
-    .filter((o) => o.paymentPercent < 100)
-    .sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
-  const settled = mine
-    .filter((o) => o.paymentPercent >= 100)
-    .sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-  const ordered = [...owing, ...settled];
-
-  const totalOrdered = mine.reduce((s, o) => s + o.total, 0);
-  const totalPaid = mine.reduce((s, o) => s + o.paid, 0);
-  const totalOwing = owing.reduce((s, o) => s + o.balance, 0);
-
-  if (loading) return <p className="text-navy-900/70">Loading your payments…</p>;
-  if (error) return <p className="text-status-danger text-sm">Couldn't load your payments. Please refresh.</p>;
+  const orders = useLoad(() => listMyOrders().then((rows) => rows.filter((o) => o.customer_id === user.id && o.status !== "cancelled")), [user.id]);
 
   return (
-    <div>
-      <div className="grid grid-cols-3 gap-3 mb-6">
-        <Tile label="Total ordered" value={<Money value={totalOrdered} />} />
-        <Tile label="Paid" value={<Money value={totalPaid} />} />
-        <Tile label="Still to pay" value={<Money value={totalOwing} />} highlight={totalOwing > 0} />
-      </div>
+    <Loaded
+      from={orders}
+      empty={
+        <EmptyState icon="wallet" title="No payments yet" action={<Button to="/catalog">Go to the shop</Button>}>
+          When you place an order, what you've paid and what's left shows here.
+        </EmptyState>
+      }
+    >
+      {(rows) => {
+        const owing = rows.filter((o) => owedOn(o) > 0).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
+        const settled = rows.filter((o) => owedOn(o) <= 0).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const ordered = rows.reduce((sum, o) => sum + Number(o.total_amount), 0);
+        const paid = rows.reduce((sum, o) => sum + Number(o.paid_amount), 0);
+        const left = owing.reduce((sum, o) => sum + owedOn(o), 0);
+        return (
+          <div className="flex flex-col gap-7">
+            <section aria-label="Your payments so far" className={`rounded-card p-5 sm:p-6 ${left > 0 ? "bg-navy-900 text-white" : "bg-status-success-soft"}`}>
+              <p className={`text-[15px] ${left > 0 ? "text-white/85" : "text-navy-900/80"}`}>{left > 0 ? "Left to pay" : "You're all paid up"}</p>
+              <p className="price text-[2.6rem] sm:text-5xl leading-none mt-1.5"><Money value={left > 0 ? left : paid} /></p>
+              <ProgressBar percent={ordered > 0 ? (paid / ordered) * 100 : 0} tone={left > 0 ? "bg-gold-500" : undefined} className={`mt-4 ${left > 0 ? "!bg-white/20" : "!bg-white"}`} label="How much of everything you ordered is paid" />
+              <p className={`mt-2 text-[15px] tnum ${left > 0 ? "text-white/85" : "text-navy-900/80"}`}>
+                {left > 0 ? <><Money value={paid} /> paid of <Money value={ordered} /> ordered. </> : <>That's everything you've ordered so far. </>}
+              </p>
+            </section>
 
-      {owing.length > 0 && (
-        <p className="text-xs text-navy-900/70 mb-4">
-          You can place a new order once your open orders are fully paid. Tap <strong>Pay Now</strong> on an
-          order to pay what's left on it.
-        </p>
-      )}
+            {owing.length > 0 && (
+              <section>
+                <SectionTitle title="Still to pay">You can place a new order once these are fully paid.</SectionTitle>
+                <ul className="panel divide-y divide-frost-200">
+                  {owing.map((o) => (
+                    <li key={o.id} className="p-4 sm:p-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-5 gap-y-3">
+                      <div className="min-w-0">
+                        <Link to={`/orders/${o.id}`} className="font-bold tnum hover:underline underline-offset-4">{o.order_number}</Link>
+                        <p className="text-[15px] text-navy-900/75 tnum"><Money value={o.paid_amount} /> paid of <Money value={o.total_amount} /></p>
+                        {o.payment_due_at && <p className="text-[15px] font-semibold text-status-danger mt-0.5">Finish paying by {dayShort(o.payment_due_at)}</p>}
+                      </div>
+                      <Button to={`/orders/${o.id}?pay=1`}>Pay <Money value={owedOn(o)} /></Button>
+                      <ProgressBar percent={o.paymentPercent} className="col-span-2" label={`${o.order_number} paid so far`} />
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
-      {ordered.length === 0 ? (
-        <p className="text-navy-900/50 text-sm">You haven't placed any orders yet.</p>
-      ) : (
-        <div className="flex flex-col gap-3">
-          {ordered.map((o) => {
-            const done = o.paymentPercent >= 100;
-            const styles = getPaymentBandStyles(getPaymentBand(o.paymentPercent));
-            return (
-              <div key={o.id} className={`bg-white rounded-card shadow-card p-4 ${done ? "opacity-80" : ""}`}>
-                <div className="flex items-start justify-between gap-3 mb-3">
-                  <Link to={`/orders/${o.id}`}>
-                    <p className="font-semibold text-navy-900">{o.order_number}</p>
-                    <p className="text-xs text-navy-900/70">
-                      {new Date(o.created_at).toLocaleDateString()}
-                      {o.sales_rep_name && ` · Sales rep: ${o.sales_rep_name}`}
-                    </p>
-                  </Link>
-                  <span className={`text-[11px] font-bold uppercase tracking-wide px-2.5 py-1 rounded-full whitespace-nowrap ${styles.bg} ${styles.text}`}>
-                    {done ? "Paid in full" : o.paid <= 0 ? "Not paid" : `${o.paymentPercent.toFixed(0)}% paid`}
-                  </span>
-                </div>
-
-                <div className="h-1.5 bg-navy-900/10 rounded-full overflow-hidden mb-3">
-                  <div className={`h-full ${styles.solid}`} style={{ width: `${Math.min(100, o.paymentPercent)}%` }} />
-                </div>
-
-                <div className="flex items-center justify-between gap-3">
-                  <div className="text-xs text-navy-900/70">
-                    <p>
-                      Total <span className="font-semibold text-navy-900"><Money value={o.total} /></span> · Paid{" "}
-                      <span className="font-semibold text-navy-900"><Money value={o.paid} /></span>
-                    </p>
-                    {!done && (
-                      <p>
-                        Balance <span className="font-semibold text-status-danger"><Money value={o.balance} /></span>
-                      </p>
-                    )}
-                  </div>
-                  {done ? (
-                    <Link to={`/orders/${o.id}`} className="text-navy-800 font-semibold text-xs underline whitespace-nowrap">
-                      View receipt
-                    </Link>
-                  ) : (
-                    <Link
-                      to={`/orders/${o.id}?pay=1`}
-                      className="bg-gold-500 text-navy-900 text-sm font-bold px-5 py-2.5 rounded-md hover:bg-gold-700 transition-colors whitespace-nowrap"
-                    >
-                      Pay Now
-                    </Link>
-                  )}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Tile({ label, value, highlight }) {
-  return (
-    <div className="bg-white rounded-card shadow-card p-3">
-      <p className="text-[10px] font-bold uppercase tracking-wide text-navy-900/50 mb-1">{label}</p>
-      <p className={`font-display font-bold text-base ${highlight ? "text-status-danger" : "text-navy-900"}`}>{value}</p>
-    </div>
+            {settled.length > 0 && (
+              <section>
+                <SectionTitle title="Paid in full" />
+                <ul className="panel divide-y divide-frost-200">
+                  {settled.map((o) => (
+                    <li key={o.id}>
+                      <Link to={`/orders/${o.id}`} className="flex items-center gap-4 p-4 sm:px-5 hover:bg-frost-50 transition-colors">
+                        <Icon name="check-circle-fill" size={24} className="text-status-success" />
+                        <span className="flex-1 min-w-0">
+                          <span className="block font-bold tnum">{o.order_number}</span>
+                          <span className="block text-[15px] text-navy-900/70">{day(o.created_at)}</span>
+                        </span>
+                        <span className="text-right">
+                          <span className="price text-xl block leading-tight"><Money value={o.total_amount} /></span>
+                          <span className="text-sm font-semibold text-navy-700">See receipt</span>
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </div>
+        );
+      }}
+    </Loaded>
   );
 }

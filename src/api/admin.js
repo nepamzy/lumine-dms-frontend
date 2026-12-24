@@ -16,6 +16,13 @@ export async function setVariantAvailability(productId, variantId, isAvailable) 
   return data.data;
 }
 
+// What a pack costs. `sizes` is [{ variantId, packPrice, steps: [{ minQty, price }] }],
+// and the server answers with every size at its new prices.
+export async function setPrices(productId, sizes) {
+  const { data } = await api.put(`/products/${productId}/prices`, { sizes });
+  return data.data;
+}
+
 export async function deleteProduct(productId) {
   const { data } = await api.delete(`/products/${productId}`);
   return data.data;

@@ -3,9 +3,32 @@
 // handlers. self.__WB_MANIFEST is filled in at build time by
 // vite-plugin-pwa with the same precache list generateSW used to produce,
 // so offline/update behavior is unchanged from before.
-import { precacheAndRoute } from "workbox-precaching";
+import { cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from "workbox-precaching";
+import { ExpirationPlugin } from "workbox-expiration";
+import { NavigationRoute, registerRoute } from "workbox-routing";
+import { CacheFirst } from "workbox-strategies";
 
-precacheAndRoute(self.__WB_MANIFEST);
+precacheAndRoute(self.__WB_MANIFEST, { ignoreURLParametersMatching: [/^utm_/, /^fbclid$/, /^v$/] });
+cleanupOutdatedCaches();
+
+// Every page of the site is the same index.html, so open it from the phone
+// itself. Networks that struggle to reach us then only have to carry the
+// orders and prices, not the whole site, each time.
+registerRoute(new NavigationRoute(createHandlerBoundToURL("index.html"), { denylist: [/^\/api\//] }));
+
+// Pictures are kept on the phone once they've been seen. Their file names
+// change whenever the picture does, so an old one can never get stuck.
+registerRoute(
+  ({ url, sameOrigin }) => sameOrigin && /^\/assets\/.+\.(webp|png|jpg|svg)$/.test(url.pathname),
+  new CacheFirst({
+    cacheName: "pictures",
+    plugins: [
+      // A missing file comes back as the home page's HTML, so check it really is a picture.
+      { cacheWillUpdate: async ({ response }) => (response.ok && response.headers.get("content-type")?.startsWith("image/") ? response : null) },
+      new ExpirationPlugin({ maxEntries: 60, purgeOnQuotaError: true }),
+    ],
+  })
+);
 
 self.addEventListener("push", (event) => {
   let data = {};
@@ -19,7 +42,7 @@ self.addEventListener("push", (event) => {
   const options = {
     body: data.body || "",
     icon: "/pwa-192x192.png",
-    badge: "/pwa-192x192.png",
+    badge: "/badge-96x96.png",
     tag: data.tag || "lumine-notification",
     data: { url: data.url || "/" },
   };

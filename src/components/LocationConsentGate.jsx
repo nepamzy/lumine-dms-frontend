@@ -1,31 +1,32 @@
 import { useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { updateLocation } from "../api/auth";
+import { snooze, snoozed, usePopupTurn } from "../hooks/usePopupTurn";
+import { Button, Icon, Modal } from "./ui";
 
-// Dismissible (has an X) — encourages Customers, Sales Reps, and
-// Distributors to share their location, but doesn't block use of the
-// site if they decline or dismiss it. Shown once per session unless the
-// account still has no location on file.
+// Asks customers, sales reps and distributors for their location once it's
+// missing from the account. Optional: skipping it changes nothing, and it isn't
+// asked again until tomorrow.
 export default function LocationConsentGate() {
   const { user, refreshUser } = useAuth();
-  const [dismissed, setDismissed] = useState(false);
-  const [requesting, setRequesting] = useState(false);
+  const [closed, setClosed] = useState(() => snoozed("location"));
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
+  const show = usePopupTurn("location", 3, user && user.role !== "admin" && user.needsLocationConsent && !closed);
+  if (!show) return null;
 
-  const isEligibleRole = user && user.role !== "admin"; // customer, sales_rep, or distributor
+  const skip = () => {
+    snooze("location");
+    setClosed(true);
+  };
 
-  if (!isEligibleRole || !user.needsLocationConsent || dismissed) return null;
-
-  const roleLabel = user.role === "customer" ? "Customer" : user.distributor_type === "distributor" ? "Distributor" : "Sales Rep";
-
-  const handleAllow = () => {
+  const share = () => {
     setError(null);
-    setRequesting(true);
     if (!navigator.geolocation) {
-      setError("Your browser doesn't support location access. Please try a different browser or device.");
-      setRequesting(false);
+      setError("This browser can't share a location. Try another browser or phone.");
       return;
     }
+    setBusy(true);
     navigator.geolocation.getCurrentPosition(
       async (pos) => {
         try {
@@ -34,49 +35,45 @@ export default function LocationConsentGate() {
         } catch {
           setError("Couldn't save your location. Please try again.");
         } finally {
-          setRequesting(false);
+          setBusy(false);
         }
       },
-      (geoErr) => {
-        if (geoErr.code === 1) {
-          setError(
-            "Location was blocked for this site. Tap the lock/info icon next to the web address, find \"Location,\" set it to Allow, then try again."
-          );
-        } else if (geoErr.code === 3) {
-          setError("Getting your location took too long. Please check your connection and try again.");
-        } else {
-          setError("Couldn't get your location right now. Please try again.");
-        }
-        setRequesting(false);
+      (e) => {
+        setError(
+          e.code === 1
+            ? "Location is blocked for this site. Tap the lock icon next to the web address, find Location, set it to Allow, then try again."
+            : e.code === 3
+              ? "Getting your location took too long. Check your connection and try again."
+              : "Couldn't get your location just now. Please try again."
+        );
+        setBusy(false);
       },
       { timeout: 8000 }
     );
   };
 
   return (
-    <div className="fixed inset-0 bg-navy-900/70 z-[100] flex items-center justify-center p-6">
-      <div className="bg-white rounded-card max-w-sm w-full p-6 text-center relative">
-        <button
-          onClick={() => setDismissed(true)}
-          aria-label="Close"
-          className="absolute top-3 right-3 w-7 h-7 flex items-center justify-center rounded-full text-navy-900/40 hover:text-navy-900 hover:bg-navy-900/5 transition-colors"
-        >
-          ✕
-        </button>
-        <h2 className="font-display font-bold text-lg text-navy-900 mb-2">Share your location</h2>
-        <p className="text-sm text-navy-900/70 mb-5">
-          Adding your location helps us serve you better as a {roleLabel}, like assigning nearby deliveries and
-          support faster. It's optional — tap the X to skip for now.
+    <Modal
+      size="sm"
+      title="Share your location?"
+      onClose={skip}
+      footer={
+        <div className="flex gap-2.5">
+          <Button variant="outline" className="flex-1" onClick={skip}>Not now</Button>
+          <Button className="flex-1" icon="crosshair" loading={busy} onClick={share}>Share it</Button>
+        </div>
+      }
+    >
+      <div className="flex gap-4">
+        <span className="w-12 h-12 rounded-full bg-frost-100 text-navy-700 inline-flex items-center justify-center shrink-0"><Icon name="map-pin" size={26} /></span>
+        <p className="text-[15px] text-navy-900/80">
+          {user.role === "customer"
+            ? "It helps us find you on delivery day and get a nearby sales rep to you."
+            : "It helps us send you customers and deliveries that are close to you."}{" "}
+          It's optional.
         </p>
-        {error && <p className="text-status-danger text-xs mb-4">{error}</p>}
-        <button
-          onClick={handleAllow}
-          disabled={requesting}
-          className="bg-gold-500 text-navy-900 font-bold text-sm py-2.5 px-6 rounded-md hover:bg-gold-700 transition-colors disabled:opacity-50"
-        >
-          {requesting ? "Requesting…" : "Allow Location Access"}
-        </button>
       </div>
-    </div>
+      {error && <p role="alert" className="mt-4 text-[15px] font-semibold text-status-danger">{error}</p>}
+    </Modal>
   );
 }

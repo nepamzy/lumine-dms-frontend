@@ -1,29 +1,32 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
-import * as Sentry from "@sentry/react";
 import App from "./App";
+import CrashScreen from "./components/CrashScreen";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { ToastProvider } from "./components/ui/Toast";
 import { AuthProvider } from "./context/AuthContext";
 import { CartProvider } from "./context/CartContext";
 import { PrivacyProvider } from "./context/PrivacyContext";
+import { startReporting } from "./utils/reportError";
 import "./index.css";
 
-// No-ops if VITE_SENTRY_DSN isn't set, so local dev works fine unconfigured.
-Sentry.init({
-  dsn: import.meta.env.VITE_SENTRY_DSN,
-  environment: import.meta.env.MODE,
-});
+startReporting();
 
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
-    <BrowserRouter>
-      <AuthProvider>
-        <CartProvider>
-          <PrivacyProvider>
-            <App />
-          </PrivacyProvider>
-        </CartProvider>
-      </AuthProvider>
-    </BrowserRouter>
+    <ErrorBoundary fallback={<CrashScreen />}>
+      <BrowserRouter>
+        <AuthProvider>
+          <CartProvider>
+            <PrivacyProvider>
+              <ToastProvider>
+                <App />
+              </ToastProvider>
+            </PrivacyProvider>
+          </CartProvider>
+        </AuthProvider>
+      </BrowserRouter>
+    </ErrorBoundary>
   </React.StrictMode>
 );

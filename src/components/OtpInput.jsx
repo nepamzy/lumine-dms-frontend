@@ -1,110 +1,82 @@
 import { useEffect, useRef, useState } from "react";
+import { Icon } from "./ui";
 
 const LENGTH = 6;
+const EMPTY = Array(LENGTH).fill("");
 
-// status: "idle" (red — waiting for input) | "verifying" (yellow — checking
-// with the server) | "success" (green + checkmark) | "error" (red + shake,
-// then the caller resets back to idle for a retry).
+// Six boxes for the code. It goes off by itself when the last digit is in, and
+// a pasted code fills every box.
+//   status: idle | verifying | success | error (the page puts it back to idle)
 export default function OtpInput({ status = "idle", onComplete, resetKey }) {
-  const [digits, setDigits] = useState(Array(LENGTH).fill(""));
-  const inputRefs = useRef([]);
+  const [digits, setDigits] = useState(EMPTY);
+  const boxes = useRef([]);
+  const focus = (i) => boxes.current[Math.max(0, Math.min(i, LENGTH - 1))]?.focus();
 
   useEffect(() => {
-    setDigits(Array(LENGTH).fill(""));
-    inputRefs.current[0]?.focus();
+    setDigits(EMPTY);
+    focus(0);
   }, [resetKey]);
 
-  const focusInput = (i) => inputRefs.current[i]?.focus();
-
-  const handleChange = (i, raw) => {
-    const value = raw.replace(/\D/g, "");
-    if (!value) {
-      setDigits((d) => {
-        const next = [...d];
-        next[i] = "";
-        return next;
-      });
-      return;
+  // Puts digits in from box `at` on, then sends the code or moves along.
+  const put = (at, text) => {
+    const next = [...digits];
+    let i = at;
+    for (const ch of text) {
+      if (i >= LENGTH) break;
+      next[i++] = ch;
     }
-
-    const chars = value.split("");
-    setDigits((d) => {
-      const next = [...d];
-      let idx = i;
-      for (const ch of chars) {
-        if (idx >= LENGTH) break;
-        next[idx] = ch;
-        idx++;
-      }
-      if (next.every((c) => c !== "")) {
-        onComplete(next.join(""));
-      } else {
-        setTimeout(() => focusInput(Math.min(idx, LENGTH - 1)), 0);
-      }
-      return next;
-    });
+    setDigits(next);
+    if (next.every(Boolean)) onComplete(next.join(""));
+    else focus(i);
   };
 
-  const handleKeyDown = (i, e) => {
-    if (e.key === "Backspace" && !digits[i] && i > 0) {
-      focusInput(i - 1);
-    }
+  const change = (i, raw) => {
+    const typed = raw.replace(/\D/g, "");
+    if (!typed) setDigits((d) => d.map((v, at) => (at === i ? "" : v)));
+    else put(i, typed.length > 1 && typed[0] === digits[i] ? typed.slice(1) : typed);
   };
-
-  const handlePaste = (e) => {
+  const keyDown = (i, e) => {
+    if (e.key === "Backspace" && !digits[i]) focus(i - 1);
+    if (e.key === "ArrowLeft") focus(i - 1);
+    if (e.key === "ArrowRight") focus(i + 1);
+  };
+  const paste = (e) => {
     const text = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, LENGTH);
     if (!text) return;
     e.preventDefault();
-    const next = text.split("");
-    while (next.length < LENGTH) next.push("");
-    setDigits(next);
-    if (text.length === LENGTH) {
-      onComplete(text);
-    } else {
-      focusInput(text.length);
-    }
+    put(0, text);
   };
 
-  const stateClasses = {
-    idle: "border-status-danger/50 bg-white text-navy-900",
-    verifying: "border-status-warning bg-status-warning/10 text-navy-900",
-    success: "border-status-success bg-status-success/10 text-status-success",
-    error: "border-status-danger bg-status-danger/10 text-status-danger otp-shake",
-  };
+  const look = {
+    idle: "border-frost-300 bg-white focus:border-navy-700",
+    verifying: "border-gold-500 bg-gold-100",
+    success: "border-status-success bg-status-success-soft text-status-success",
+    error: "border-status-danger bg-status-danger-soft text-status-danger otp-shake",
+  }[status];
 
   return (
-    <div>
-      <div className="flex gap-2 justify-center" onPaste={handlePaste}>
+    <div role="group" aria-label="6-digit code">
+      <div className="grid grid-cols-6 gap-2 sm:gap-2.5" onPaste={paste}>
         {digits.map((digit, i) => (
-          <div
-            key={i}
-            className="otp-flip"
-            data-status={status}
-            style={{ transitionDelay: `${i * 60}ms`, animationDelay: `${i * 60}ms` }}
-          >
+          <div key={i} className="otp-flip" data-status={status} style={{ animationDelay: `${i * 60}ms` }}>
             <input
-              ref={(el) => (inputRefs.current[i] = el)}
+              ref={(el) => { boxes.current[i] = el; }}
               value={digit}
-              onChange={(e) => handleChange(i, e.target.value)}
-              onKeyDown={(e) => handleKeyDown(i, e)}
+              onChange={(e) => change(i, e.target.value)}
+              onKeyDown={(e) => keyDown(i, e)}
+              onFocus={(e) => e.target.select()}
               inputMode="numeric"
-              autoComplete="one-time-code"
-              maxLength={1}
+              autoComplete={i === 0 ? "one-time-code" : "off"}
               disabled={status === "verifying" || status === "success"}
               aria-label={`Digit ${i + 1} of ${LENGTH}`}
-              className={`w-11 h-13 sm:w-12 sm:h-14 text-center text-xl font-bold rounded-lg border-2 outline-none transition-colors duration-300 disabled:opacity-100 ${stateClasses[status]}`}
+              className={`price w-full h-16 text-center text-3xl rounded-ctl border-2 transition-colors duration-300 disabled:opacity-100 ${look}`}
             />
           </div>
         ))}
       </div>
-
       {status === "success" && (
-        <div className="flex justify-center mt-4 otp-pop-in">
-          <span className="flex items-center justify-center w-10 h-10 rounded-full bg-status-success text-white">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M20 6 9 17l-5-5" />
-            </svg>
-          </span>
+        <div className="flex justify-center mt-5 otp-pop-in">
+          <span className="inline-flex items-center justify-center w-12 h-12 rounded-full bg-status-success text-white"><Icon name="check" size={26} /></span>
         </div>
       )}
     </div>

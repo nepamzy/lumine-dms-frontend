@@ -1,69 +1,45 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { forgotPassword } from "../api/auth";
+import { apiErrorMessage } from "../utils/apiError";
+import AuthShell from "../components/AuthShell";
 import Seo from "../components/Seo";
+import { Button, Field, Notice } from "../components/ui";
 
 export default function ForgotPassword() {
-  const [email, setEmail] = useState("");
-  const [error, setError] = useState(null);
-  const [submitting, setSubmitting] = useState(false);
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const [email, setEmail] = useState(state?.email || "");
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setError(null);
-    setSubmitting(true);
+    setBusy(true);
+    const id = email.trim();
+    const contact = id.includes("@") ? id.toLowerCase() : id;
     try {
-      await forgotPassword(email);
-      navigate("/verify-reset-code", { state: { email } });
+      await forgotPassword(contact);
+      navigate("/verify-reset-code", { state: { email: contact } });
     } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong. Try again.");
-    } finally {
-      setSubmitting(false);
+      setError(apiErrorMessage(err, "Couldn't send the code. Please try again."));
+      setBusy(false);
     }
   };
 
   return (
-    <div className="max-w-sm mx-auto px-6 py-16">
+    <AuthShell title="Forgot your password?">
       <Seo title="Forgot Password" description="Reset your Lumine account password." path="/forgot-password" />
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Forgot your password?</h1>
-      <p className="text-navy-900/70 text-sm mb-8">
-        Enter the email or phone number you signed up with. We'll send a reset code to whichever
-        contact methods are on file.
-      </p>
-
-      <form onSubmit={handleSubmit} className="flex flex-col gap-4">
-        <div>
-          <label htmlFor="fp-email" className="text-xs font-semibold text-navy-900/70 block mb-1">
-            Email or Phone
-          </label>
-          <input
-            id="fp-email"
-            type="text"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="input"
-          />
-        </div>
-
-        {error && <p className="text-status-danger text-sm">{error}</p>}
-
-        <button
-          type="submit"
-          disabled={submitting}
-          className="bg-navy-800 text-cream-50 font-bold text-sm py-3 rounded-md hover:bg-gold-500 hover:text-navy-900 transition-colors disabled:opacity-50"
-        >
-          {submitting ? "Sending…" : "Send Reset Code"}
-        </button>
+      <p className="mt-3 text-navy-900/80">Give us the email or phone number you signed up with. We'll send a 6-digit code to the contacts on your account.</p>
+      <form onSubmit={submit} className="mt-7 flex flex-col gap-5">
+        <Field label="Email or phone number">
+          {(p) => <input {...p} type="text" required value={email} onChange={(e) => setEmail(e.target.value)} className="input" autoComplete="username" autoCapitalize="none" autoCorrect="off" spellCheck="false" />}
+        </Field>
+        {error && <Notice tone="danger">{error}</Notice>}
+        <Button type="submit" size="lg" full loading={busy}>Send me a code</Button>
       </form>
-
-      <p className="text-sm text-navy-900/70 mt-6">
-        Remembered your password?{" "}
-        <Link to="/login" className="text-navy-800 font-semibold underline">
-          Sign in
-        </Link>
-      </p>
-    </div>
+      <p className="mt-6 text-center text-[15px]">Remembered it? <Link to="/login" className="link">Sign in</Link></p>
+    </AuthShell>
   );
 }

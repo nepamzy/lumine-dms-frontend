@@ -1,130 +1,172 @@
-  import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useCart, resolveUnitPrice } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
-import { listMyOrders } from "../api/orders";
-import { getPaymentBand, getPaymentBandStyles } from "../utils/paymentStatus";
-import { quarterPackUnits, packLabelFor } from "../utils/packSizes";
+import { useCatalogue } from "../hooks/useCatalogue";
+import { useFreshCart } from "../hooks/useShop";
+import { useUnpaidOrder } from "../hooks/useUnpaidOrder";
+import Seo from "../components/Seo";
+import PageSkeleton from "../components/PageSkeleton";
+import Bottle from "../components/shop/Bottle";
+import CartLine from "../components/shop/CartLine";
+import CheckoutSteps from "../components/shop/CheckoutSteps";
+import OrderingFor from "../components/shop/OrderingFor";
+import OrderSteps from "../components/shop/OrderSteps";
+import StickyBar from "../components/shop/StickyBar";
+import { Button, Notice, PageTitle, useToast } from "../components/ui";
+import { prettyName, sizeLabel } from "../utils/flavours";
+import { naira, packUnits, packsText } from "../utils/pricing";
+import { CUSTOMER_FIRST_PAYMENT_PERCENT, SALES_REP_MAX_PACKS, isSalesRep } from "../utils/orderRules";
+
+function EmptyCart({ user }) {
+  return (
+    <div className="max-w-page mx-auto px-6 py-14 sm:py-20 flex flex-col items-center text-center">
+      <Seo title="Your cart" path="/cart" />
+      <div aria-hidden="true" className="flex items-end justify-center gap-2">
+        <Bottle name="lite" size="35cl" alt="" eager cm="8px" />
+        <Bottle name="full cream" size="1L" alt="" eager cm="8px" />
+        <Bottle name="sugar free" size="50cl" alt="" eager cm="8px" />
+      </div>
+      <h1 className="text-4xl mt-7">Your cart is empty</h1>
+      <p className="mt-2 text-lg text-navy-900/80">A quarter pack is enough to start.</p>
+      <div className="mt-7 flex flex-wrap justify-center gap-3">
+        <Button to="/catalog" size="lg">Shop yoghurt</Button>
+        {user?.role === "customer" && <Button to="/account" size="lg" variant="outline">Repeat a past order</Button>}
+      </div>
+    </div>
+  );
+}
 
 export default function Cart() {
-  const { items, updateQuantity, removeItem, total, forCustomer, isDistributor, totalPacksInCart } = useCart();
+  const { items, ready, addItem, updateQuantity, removeItem, total, forCustomer, isDistributor, totalPacksInCart } = useCart();
   const { user } = useAuth();
+  const { products } = useCatalogue();
   const navigate = useNavigate();
-  const [worstOrder, setWorstOrder] = useState(null);
+  const toast = useToast();
+  useFreshCart();
 
-  useEffect(() => {
-    if (!user || user.role === "admin" || (user.role === "distributor" && user.distributor_type === "sales_rep")) return;
-    listMyOrders()
-      .then((orders) => {
-        const unpaid = orders
-          .filter((o) => o.status !== "cancelled" && o.paymentPercent < 100)
-          .sort((a, b) => a.paymentPercent - b.paymentPercent)[0];
-        setWorstOrder(unpaid || null);
-      })
-      .catch(() => {});
-  }, [user?.id]);
+  const buyerId = forCustomer?.id || (user && user.role !== "admin" ? user.id : null);
+  const unpaid = useUnpaidOrder(buyerId);
 
-  const reminderBand = worstOrder ? getPaymentBand(worstOrder.paymentPercent) : null;
-  const reminderStyles = reminderBand ? getPaymentBandStyles(reminderBand) : null;
+  if (!ready) return <PageSkeleton />;
+  if (items.length === 0) return <EmptyCart user={user} />;
 
-  if (items.length === 0) {
-    return (
-      <div className="max-w-xl mx-auto px-6 py-20 text-center">
-        <h1 className="font-display font-bold text-xl text-navy-900 mb-2">Your cart is empty</h1>
-        <p className="text-navy-900/70 text-sm mb-6">Add a few flavours from the catalog to get started.</p>
-        <Link to="/catalog" className="bg-navy-800 text-cream-50 font-bold text-sm px-6 py-3 rounded-md">
-          Browse Catalog
-        </Link>
-      </div>
-    );
-  }
+  const lines = items.map((item) => ({ item, unitPrice: resolveUnitPrice(item, isDistributor, totalPacksInCart) }));
+  const normal = items.reduce((sum, i) => sum + (Number(i.packPrice) / packUnits(i.size)) * i.quantity, 0);
+  const saving = normal - total;
+  const bottles = items.reduce((n, i) => n + i.quantity, 0);
+  const off = items.filter((i) => i.unavailable);
+  const repOwnOrder = isSalesRep(user) && !forCustomer;
+  const overRepLimit = repOwnOrder && totalPacksInCart > SALES_REP_MAX_PACKS;
+  const needsBuyer = user?.role === "admin" && !forCustomer;
+  const blocked = Boolean(unpaid) || off.length > 0 || overRepLimit || needsBuyer;
+  const paysInParts = !isDistributor && !repOwnOrder;
+
+  const remove = (item) => {
+    removeItem(item.variantId);
+    toast(`Removed ${prettyName(item.productName)} ${sizeLabel(item.size)}`, {
+      tone: "info",
+      action: {
+        label: "Undo",
+        onClick: () => addItem({ id: item.variantId, size: item.size, priceTiers: item.priceTiers, packPrice: item.packPrice }, item.productName, item.quantity),
+      },
+    });
+  };
+
+  const checkout = () => (user ? navigate("/checkout") : navigate("/login", { state: { from: "/cart" } }));
+  const action = user ? "Check out" : "Sign in to check out";
 
   return (
-    <div className="max-w-2xl mx-auto px-6 py-12">
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-6">Your Order</h1>
+    <div className="max-w-page mx-auto px-3 sm:px-6 py-7 sm:py-10">
+      <Seo title="Your cart" path="/cart" />
+      <div className="px-1 sm:px-0">
+        <CheckoutSteps current={0} />
+        <PageTitle title="Your cart" />
+      </div>
 
-      {forCustomer && (
-        <div className="bg-gold-500/15 text-gold-700 rounded-md px-4 py-3 mb-6 text-sm font-semibold">
-          {forCustomer.kind === "distributor" ? `Placing a restock order for ${forCustomer.name}` : `Ordering on behalf of ${forCustomer.name}`}
+      <div className="grid gap-5 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <div className="flex flex-col gap-4 min-w-0">
+          <OrderingFor />
+
+          {unpaid && (
+            <Notice
+              tone="warning"
+              title={forCustomer ? `${forCustomer.name} has an order to finish paying` : "Finish paying your last order first"}
+              action={<Button size="sm" to={`/orders/${unpaid.id}?pay=1`}>Go to {unpaid.order_number}</Button>}
+            >
+              Order {unpaid.order_number} is {unpaid.paymentPercent.toFixed(0)}% paid. A new order can be placed once it's paid in full. This cart will keep until then.
+            </Notice>
+          )}
+          {off.length > 0 && (
+            <Notice tone="danger" title={off.length === 1 ? "One item isn't available right now" : `${off.length} items aren't available right now`}>
+              Remove {off.map((i) => `${prettyName(i.productName)} ${sizeLabel(i.size)}`).join(", ")} to carry on, or <Link to={`/contact?stock=${encodeURIComponent(off.map((i) => `${prettyName(i.productName)} ${sizeLabel(i.size)}`).join(", "))}`} className="link">ask the team</Link> when it'll be back.
+            </Notice>
+          )}
+          {overRepLimit && (
+            <Notice tone="danger" title={`Sales rep orders stop at ${SALES_REP_MAX_PACKS} packs`}>
+              Take out {packsText(totalPacksInCart - SALES_REP_MAX_PACKS)} to carry on.
+            </Notice>
+          )}
+          {needsBuyer && (
+            <Notice tone="info" title="Choose who this order is for">
+              Go to <Link to="/admin?tab=distributors" className="link">Distributors</Link> and choose Book order next to their name.
+            </Notice>
+          )}
+          {isDistributor && products && <OrderSteps products={products} totalPacks={totalPacksInCart} />}
+
+          <ul className="panel divide-y divide-frost-200">
+            {lines.map(({ item, unitPrice }) => (
+              <CartLine key={item.variantId} item={item} unitPrice={unitPrice} onQuantity={(q) => updateQuantity(item.variantId, q)} onRemove={() => remove(item)} />
+            ))}
+          </ul>
+          <div>
+            <Button to="/catalog" variant="ghost" icon="plus" className="!px-2">Add more yoghurt</Button>
+          </div>
         </div>
-      )}
 
-      {worstOrder && (
-        <Link
-          to={`/orders/${worstOrder.id}`}
-          className={`block rounded-md px-4 py-3 mb-6 text-sm font-semibold ${reminderStyles.bg} ${reminderStyles.text}`}
-        >
-          Order {worstOrder.order_number} is only {worstOrder.paymentPercent.toFixed(0)}% paid — tap to complete payment.
-        </Link>
-      )}
-
-      <div className="flex flex-col gap-3 mb-6">
-        {items.map((item) => {
-          const unitPrice = resolveUnitPrice(item, isDistributor, totalPacksInCart);
-          const basePrice = Number(item.packPrice) / (quarterPackUnits(item.size) * 4);
-          const isDiscounted = isDistributor && unitPrice < basePrice;
-          const lineTotal = unitPrice * item.quantity;
-          const baseLineTotal = basePrice * item.quantity;
-
-          return (
-            <div key={item.variantId} className="bg-white rounded-card shadow-card p-4 flex items-center justify-between">
-              <div>
-                <p className="font-semibold text-navy-900">
-                  {item.productName} — {item.size}
-                </p>
-                <div className="flex items-center gap-2 text-sm">
-                  {isDiscounted && (
-                    <span className="line-through text-status-danger text-xs">
-                      ₦{baseLineTotal.toLocaleString()}
-                    </span>
-                  )}
-                  <span className="font-bold text-navy-900">₦{lineTotal.toLocaleString()}</span>
-                </div>
-                <p className="text-[11px] text-navy-900/40">₦{unitPrice.toLocaleString()} / bottle</p>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() => updateQuantity(item.variantId, Math.max(quarterPackUnits(item.size), item.quantity - quarterPackUnits(item.size)))}
-                    className="w-7 h-7 rounded-md border border-navy-900/15 text-navy-900 font-bold text-sm"
-                  >
-                    −
-                  </button>
-                  <span className="text-xs font-semibold text-navy-900 w-20 text-center">
-                    {packLabelFor(item.quantity, item.size)}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => updateQuantity(item.variantId, item.quantity + quarterPackUnits(item.size))}
-                    className="w-7 h-7 rounded-md border border-navy-900/15 text-navy-900 font-bold text-sm"
-                  >
-                    +
-                  </button>
-                </div>
-                <button
-                  onClick={() => removeItem(item.variantId)}
-                  className="text-status-danger text-xs font-semibold"
-                >
-                  Remove
-                </button>
-              </div>
+        <aside className="panel p-5 lg:sticky lg:top-24" aria-label="Order total">
+          <dl className="flex flex-col gap-2.5 text-[15px]">
+            <div className="flex justify-between gap-4">
+              <dt>{packsText(totalPacksInCart)}</dt>
+              <dd className="text-navy-900/75">{bottles} bottles</dd>
             </div>
-          );
-        })}
+            {saving > 0.5 && (
+              <>
+                <div className="flex justify-between gap-4">
+                  <dt>Normal price</dt>
+                  <dd className="tnum">{naira(normal)}</dd>
+                </div>
+                <div className="flex justify-between gap-4 text-status-success font-bold">
+                  <dt>Your distributor saving</dt>
+                  <dd className="tnum">−{naira(saving)}</dd>
+                </div>
+              </>
+            )}
+            <div className="flex justify-between items-baseline gap-4 border-t border-frost-200 pt-3">
+              <dt className="text-lg font-bold">Total</dt>
+              <dd className="price text-[2rem] leading-none">{naira(total)}</dd>
+            </div>
+          </dl>
+          <p className="mt-3 text-[15px] text-navy-900/80">
+            {repOwnOrder
+              ? "Sales rep orders are paid in full before they go out."
+              : paysInParts
+                ? <>You pay after placing the order. Start with <strong className="text-navy-900">{naira(Math.ceil((total * CUSTOMER_FIRST_PAYMENT_PERCENT) / 100))}</strong> ({CUSTOMER_FIRST_PAYMENT_PERCENT}%) or pay it all.</>
+                : "You pay after placing the order, from the order page."}
+          </p>
+          <Button full size="lg" className="mt-5 hidden lg:inline-flex" onClick={checkout} disabled={blocked}>
+            {action}
+          </Button>
+          {!user && (
+            <p className="mt-4 text-[15px] text-center">
+              New to Lumine? <Link to="/register" className="link">Open an account</Link>
+            </p>
+          )}
+        </aside>
       </div>
-      <div className="bg-navy-800 text-cream-50 rounded-card p-5 flex items-center justify-between mb-6">
-        <span className="font-semibold">Total</span>
-        <span className="font-display font-bold text-xl text-gold-500">
-          ₦{total.toLocaleString()}
-        </span>
-      </div>
-      <button
-        onClick={() => navigate("/checkout")}
-        className="w-full bg-gold-500 text-navy-900 font-bold py-3.5 rounded-md hover:bg-gold-700 transition-colors"
-      >
-        Proceed to Checkout
-      </button>
+
+      <StickyBar total={total} packs={totalPacksInCart} className="lg:hidden">
+        <Button onClick={checkout} disabled={blocked}>{action}</Button>
+      </StickyBar>
     </div>
   );
 }

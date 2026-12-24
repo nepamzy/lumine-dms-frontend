@@ -2,29 +2,194 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Self-hosted so nothing waits on another company's servers, and so ₦ is
+   always drawn in the brand typeface (it lives in the small "ext" file). */
+@font-face {
+  font-family: "Asap";
+  src: url("./assets/fonts/asap-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-stretch: 75% 100%;
+  font-display: swap;
+  unicode-range: U+0020-007E, U+00A0-00FF, U+2013-2014, U+2018-2019, U+201C-201D, U+2022, U+2026, U+2039-203A, U+20AC, U+2122, U+2190-2193, U+2212;
+}
+@font-face {
+  font-family: "Asap";
+  src: url("./assets/fonts/asap-ext.woff2") format("woff2");
+  font-weight: 400 900;
+  font-stretch: 75% 100%;
+  font-display: swap;
+  unicode-range: U+20A6, U+0100-024F, U+0253-0257, U+0300-0323, U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Sansita";
+  src: url("./assets/fonts/sansita-800.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+
 @layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 5rem;
+  }
   body {
-    @apply font-body bg-cream-50 text-navy-900;
+    @apply font-body bg-frost-50 text-navy-900 text-base antialiased;
+    -webkit-tap-highlight-color: transparent;
+    /* Clear of the notch when an iPhone is held sideways. */
+    padding-left: env(safe-area-inset-left, 0px);
+    padding-right: env(safe-area-inset-right, 0px);
   }
   h1, h2, h3, h4 {
     @apply font-display;
+    font-weight: 800;
+    letter-spacing: -0.005em;
+    text-wrap: balance;
   }
-  /* Visible keyboard focus everywhere — accessibility baseline from the design system */
+  p { text-wrap: pretty; }
+
+  /* Visible keyboard focus everywhere: gold ring with a navy edge, so it
+     shows on white, on frost and on every flavour colour. */
   a:focus-visible,
   button:focus-visible,
   input:focus-visible,
   select:focus-visible,
-  textarea:focus-visible {
-    outline: 2px solid #F4B400;
+  textarea:focus-visible,
+  summary:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 3px solid #ffc42e;
     outline-offset: 2px;
+    box-shadow: 0 0 0 2px #0a2357;
   }
+  button:disabled { cursor: not-allowed; }
 }
 
 @layer components {
   .input {
-    @apply w-full border border-navy-900/15 rounded-md px-3 py-2.5 text-sm bg-white;
+    @apply w-full bg-white border border-frost-300 rounded-ctl px-3.5 py-3 text-base text-navy-900
+      placeholder:text-navy-900/45 transition-colors hover:border-frost-400 focus:border-navy-700;
+    min-height: 48px;
   }
+  select.input {
+    appearance: none;
+    padding-right: 2.5rem;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%230A2357'%3E%3Cpath d='M216.49 104.49l-80 80a12 12 0 0 1-17 0l-80-80a12 12 0 0 1 17-17L128 159l71.51-71.52a12 12 0 0 1 17 17Z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.85rem center;
+    background-size: 1rem;
+  }
+  textarea.input { min-height: 120px; }
+  .input[aria-invalid="true"] { @apply border-status-danger; }
+
+  /* Supermarket shelf-ticket numerals: heavy, condensed, lined up. */
+  .price {
+    font-family: "Asap", system-ui, sans-serif;
+    font-weight: 800;
+    font-stretch: 78%;
+    font-variant-numeric: tabular-nums lining-nums;
+    letter-spacing: -0.012em;
+  }
+  .tnum { font-variant-numeric: tabular-nums lining-nums; }
+
+  /* The one surface used across dashboards and forms. */
+  .panel { @apply bg-white border border-frost-200 rounded-card; }
+  /* A row's hover colour follows the round corners of the list it's in. */
+  .panel > li:first-child > :is(a, button):first-child { border-top-left-radius: 15px; border-top-right-radius: 15px; }
+  .panel > li:last-child > :is(a, button):last-child { border-bottom-left-radius: 15px; border-bottom-right-radius: 15px; }
+
+  .link { @apply text-navy-700 font-semibold underline underline-offset-4 decoration-navy-700/35 hover:decoration-navy-700; }
+
+  /* The front edge of a fridge shelf. Bottles stand on it, tickets slot
+     into the rail below it. */
+  .shelf-lip {
+    height: 12px;
+    background: linear-gradient(180deg, #ffffff 0%, #eef4fa 45%, #c6d5e6 100%);
+    box-shadow: 0 1px 0 rgba(255, 255, 255, 0.6) inset, 0 6px 14px -6px rgba(5, 20, 58, 0.55);
+  }
+
+  /* Lists inside this can switch to columns with the `wide:` classes. */
+  .fits { container-type: inline-size; }
+
+  /* Chips fade out at the edges they can be swiped past. */
+  .scroll-fade {
+    -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 20px), transparent 100%);
+    mask-image: linear-gradient(90deg, transparent 0, #000 12px, #000 calc(100% - 20px), transparent 100%);
+  }
+
+  .scroll-x {
+    overflow-x: auto;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .scroll-x::-webkit-scrollbar { display: none; }
 }
+
+/* ---- Crate of bottle caps (the quantity picker) ---- */
+.crate {
+  --cap: #2340c0;
+  --cap-hi: #5d78ea;
+  --cap-lo: #13237a;
+  display: grid;
+  background: linear-gradient(180deg, #0c2a66, #071b47);
+  border-radius: 12px;
+  padding: 4.5%;
+  box-shadow: inset 0 3px 10px rgba(0, 0, 0, 0.45), inset 0 0 0 2px rgba(255, 255, 255, 0.08);
+}
+.crate-slot {
+  position: relative;
+  aspect-ratio: 1;
+  margin: 7%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4);
+}
+.crate-cap {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 34% 28%, rgba(255, 255, 255, 0.55) 0 8%, transparent 32%),
+    radial-gradient(circle at 50% 50%, var(--cap) 0 58%, transparent 59%),
+    repeating-conic-gradient(var(--cap-hi) 0 6deg, var(--cap-lo) 6deg 12deg);
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.45), inset 0 -2px 3px rgba(0, 0, 0, 0.25);
+  transform: scale(0);
+  opacity: 0;
+  transition: transform 0.32s cubic-bezier(0.2, 1.5, 0.4, 1), opacity 0.12s linear;
+}
+.crate-cap[data-on="true"] { transform: scale(1); opacity: 1; }
+
+/* ---- Overlays ---- */
+@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes toast-in { from { transform: translateY(12px) scale(0.98); opacity: 0; } to { transform: none; opacity: 1; } }
+.anim-sheet { animation: sheet-up 0.26s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.anim-fade { animation: fade-in 0.18s ease-out; }
+.anim-toast { animation: toast-in 0.22s cubic-bezier(0.2, 0.9, 0.3, 1); }
+
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.skeleton {
+  background: linear-gradient(90deg, #e3edf8 25%, #f3f8fd 50%, #e3edf8 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.6s linear infinite;
+  border-radius: 8px;
+}
+
+/* A fridge ticket spells out "pack of 24 x 35cl" on two lines where the shelf
+   edge is tall enough for them, and gives just the size where it isn't. */
+.fridge-rail { container-type: size; }
+.ticket-pack { display: none; }
+@container (min-width: 190px) and (min-height: 31px) {
+  .ticket-pack { display: block; }
+  .ticket-size { display: none; }
+}
+
+/* The fridge light coming on: the one page-load moment on the home page. */
+@keyframes light-on {
+  0% { opacity: 0.86; }
+  18% { opacity: 0.4; }
+  26% { opacity: 0.8; }
+  100% { opacity: 0; }
+}
+.fridge-dark { animation: light-on 0.9s ease-out 0.12s both; }
 
 /* OTP entry boxes (ForgotPassword → VerifyResetCode flow) */
 @keyframes otp-flip {
@@ -37,7 +202,6 @@
 .otp-flip[data-status="error"] input {
   animation: otp-flip 0.5s ease;
 }
-
 @keyframes otp-shake {
   10%, 90% { transform: translateX(-2px); }
   20%, 80% { transform: translateX(4px); }
@@ -45,7 +209,6 @@
   40%, 60% { transform: translateX(6px); }
 }
 .otp-shake { animation: otp-shake 0.5s ease; }
-
 @keyframes otp-pop-in {
   0% { transform: scale(0); opacity: 0; }
   70% { transform: scale(1.15); opacity: 1; }
@@ -56,7 +219,23 @@
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
+}
+
+/* Space for the phone tab bar, including the iPhone home indicator. */
+:root { --tabbar: calc(64px + env(safe-area-inset-bottom, 0px)); --bar: 0px; }
+/* For bars pinned to the bottom, which don't get the padding on body. */
+.pinned { left: env(safe-area-inset-left, 0px); right: env(safe-area-inset-right, 0px); }
+.toasts { bottom: calc(var(--tabbar) + var(--bar) + 14px); }
+@media (max-width: 639px) { :root:has([role="dialog"]) .toasts { bottom: auto; top: calc(env(safe-area-inset-top, 0px) + 12px); } }
+/* Set by StickyBar while the "total + button" bar is on screen. */
+:root[data-bar] { --bar: 84px; }
+@media (min-width: 1024px) { :root { --tabbar: 0px; } :root[data-bar="phone"] { --bar: 0px; } }
+
+@media print {
+  .no-print { display: none !important; }
 }

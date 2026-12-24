@@ -1,42 +1,86 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Navigate, useNavigate } from "react-router-dom";
 import { useCart, resolveUnitPrice } from "../context/CartContext";
 import { useAuth } from "../context/AuthContext";
+import { useFreshCart } from "../hooks/useShop";
 import { createOrder } from "../api/orders";
 import { acknowledgePaymentNotice } from "../api/auth";
-import { packLabelFor } from "../utils/packSizes";
+import Seo from "../components/Seo";
+import PageSkeleton from "../components/PageSkeleton";
+import CartLine from "../components/shop/CartLine";
+import CheckoutSteps from "../components/shop/CheckoutSteps";
+import DeliverTo from "../components/shop/DeliverTo";
+import { Button, Icon, Modal, Notice, PageTitle } from "../components/ui";
+import { apiErrorMessage } from "../utils/apiError";
+import { naira, packsText } from "../utils/pricing";
+import { CUSTOMER_FIRST_PAYMENT_PERCENT, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS, isSalesRep, mayCancel } from "../utils/orderRules";
 
-export default function Checkout() {
-  const { items, total, clearCart, forCustomer, isDistributor, totalPacksInCart } = useCart();
-  const { user, refreshUser } = useAuth();
-  const [submitting, setSubmitting] = useState(false);
+// Customers read and accept this once, before their first order.
+function PaymentNotice({ onDone }) {
+  const [checked, setChecked] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
-  const [ackChecked, setAckChecked] = useState(false);
-  const [acknowledging, setAcknowledging] = useState(false);
-  const [showDeliveryNotice, setShowDeliveryNotice] = useState(false);
-  const [ackError, setAckError] = useState(null);
-  const navigate = useNavigate();
 
-  const needsAcknowledgment = user?.role === "customer" && !user?.acknowledged_payment_notice;
-  const isSalesRep = user?.role === "distributor" && user?.distributor_type === "sales_rep";
-  const isSalesRepSelfOrder = isSalesRep && !forCustomer;
-
-  const handleAcknowledge = async () => {
-    setAckError(null);
-    setAcknowledging(true);
+  const accept = async () => {
+    setError(null);
+    setBusy(true);
     try {
       await acknowledgePaymentNotice();
-      await refreshUser();
+      await onDone();
     } catch (err) {
-      setAckError(
-        err.response?.data?.message || "Something went wrong — please try again, or refresh the page."
-      );
+      setError(apiErrorMessage(err, "That didn't go through. Try again, or refresh the page."));
     } finally {
-      setAcknowledging(false);
+      setBusy(false);
     }
   };
 
-  const handlePlaceOrder = async () => {
+  return (
+    <div className="max-w-xl mx-auto px-4 sm:px-6 py-8 sm:py-14">
+      <Seo title="Before you order" path="/checkout" />
+      <div className="panel p-5 sm:p-8">
+        <span className="w-14 h-14 rounded-full bg-gold-200 inline-flex items-center justify-center">
+          <Icon name="shield-check-fill" size={30} />
+        </span>
+        <h1 className="text-3xl sm:text-4xl mt-4">Only pay on this site</h1>
+        <div className="mt-3 space-y-3 text-navy-900/85 leading-relaxed">
+          <p>
+            All payment for your Lumine orders happens right here, from your order page. We don't accept cash, payment by hand, or payment through any other channel.
+          </p>
+          <p>
+            If it didn't go through the Pay button on your order page, it isn't recorded as paid and won't count toward your order. This protects you: every payment you make is tracked, timed, and there for you to see at any time.
+          </p>
+        </div>
+        <label className="mt-5 flex items-start gap-3 rounded-ctl bg-frost-100 p-4 cursor-pointer">
+          <input type="checkbox" checked={checked} onChange={(e) => setChecked(e.target.checked)} className="mt-1 w-5 h-5 accent-navy-900 shrink-0" />
+          <span>I understand that all payment happens on this site, and that no payment made outside it is valid.</span>
+        </label>
+        {error && <p role="alert" className="mt-4 text-status-danger font-semibold">{error}</p>}
+        <Button full size="lg" className="mt-5" disabled={!checked} loading={busy} onClick={accept}>
+          Continue to my order
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+export default function Checkout() {
+  const { items, ready, total, clearCart, forCustomer, isDistributor, totalPacksInCart } = useCart();
+  const { user, refreshUser } = useAuth();
+  const [submitting, setSubmitting] = useState(false);
+  const [placed, setPlaced] = useState(false);
+  const [error, setError] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const navigate = useNavigate();
+  useFreshCart();
+
+  if (!ready || placed) return <PageSkeleton />;
+  if (items.length === 0) return <Navigate to="/cart" replace />;
+  if (user?.role === "customer" && !user?.acknowledged_payment_notice) return <PaymentNotice onDone={refreshUser} />;
+
+  const repOwnOrder = isSalesRep(user) && !forCustomer;
+  const bottles = items.reduce((n, i) => n + i.quantity, 0);
+
+  const placeOrder = async () => {
     setSubmitting(true);
     setError(null);
     try {
@@ -45,133 +89,93 @@ export default function Checkout() {
         forCustomer?.id,
         forCustomer?.kind
       );
+      setPlaced(true);
       clearCart();
-      navigate(`/orders/${order.id}`);
+      navigate(`/orders/${order.id}`, { replace: true, state: { placed: true } });
     } catch (err) {
-      setError(
-        err.response?.data?.message ||
-          "We couldn't place your order. Please review your cart and try again."
-      );
+      setError(apiErrorMessage(err, "We couldn't place your order. Check your cart and try again."));
+      setConfirming(false);
       setSubmitting(false);
     }
   };
 
-  if (items.length === 0) {
-    navigate("/cart");
-    return null;
-  }
-
-  if (needsAcknowledgment) {
-    return (
-      <div className="max-w-lg mx-auto px-6 py-16">
-        <div className="bg-white rounded-card shadow-card p-6">
-          <h1 className="font-display font-bold text-xl text-navy-900 mb-4">Before you order</h1>
-          <p className="text-sm text-navy-900/70 leading-relaxed mb-5">
-            All payment for your Lumine orders happens right here on this platform. We don't
-            accept payment in cash, by hand, or through any channel outside your order page —
-            if it didn't go through the "Log Payment" button on your order, it isn't recorded
-            as paid and won't count toward your order. This protects you: every payment you
-            make is tracked, timestamped, and visible to you at any time.
-          </p>
-          <label className="flex items-start gap-2.5 text-sm text-navy-900/80 mb-5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={ackChecked}
-              onChange={(e) => setAckChecked(e.target.checked)}
-              className="mt-0.5"
-            />
-            I understand that all payment happens on this platform, and no payment made
-            outside it will be considered valid.
-          </label>
-          {ackError && <p className="text-status-danger text-sm mb-4">{ackError}</p>}
-          <button
-            disabled={!ackChecked || acknowledging}
-            onClick={handleAcknowledge}
-            className="w-full bg-gold-500 text-navy-900 font-bold py-3 rounded-md hover:bg-gold-700 transition-colors disabled:opacity-50"
-          >
-            {acknowledging ? "Continuing…" : "Continue to Checkout"}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="max-w-xl mx-auto px-6 py-16">
-      <h1 className="font-display font-bold text-2xl text-navy-900 mb-1">Review & Place Order</h1>
-      <p className="text-navy-900/70 text-sm mb-8">
-        You'll pay after placing your order — from your order page, any time.
-      </p>
-      {forCustomer && (
-        <div className="bg-gold-500/15 text-gold-700 rounded-md px-4 py-3 mb-6 text-sm font-semibold">
-          {forCustomer.kind === "distributor"
-            ? `Placing a restock order for ${forCustomer.name}. They'll handle payment from their own order page — or you can log it manually as admin.`
-            : `Placing this order on behalf of ${forCustomer.name}. Payment can be made from the order page afterwards (by them, or by you if they don't have a login).`}
-        </div>
-      )}
-      {isSalesRepSelfOrder && (
-        <div className="bg-navy-900/5 text-navy-900/70 rounded-md px-4 py-3 mb-6 text-sm">
-          This is your own personal order (not on behalf of a customer). Sales rep orders must be paid{" "}
-          <span className="font-semibold">100% upfront</span> — no partial or installment payments.
-        </div>
-      )}
-      <div className="bg-white rounded-card shadow-card p-5 mb-6">
-        {items.map((item) => {
-          const unitPrice = resolveUnitPrice(item, isDistributor, totalPacksInCart);
-          return (
-            <div key={item.variantId} className="flex justify-between text-sm py-1.5">
-              <span className="text-navy-900/80">
-                {item.productName} — {item.size} × {packLabelFor(item.quantity, item.size)}
-              </span>
-              <span className="font-semibold text-navy-900">
-                ₦{(unitPrice * item.quantity).toLocaleString()}
-              </span>
-            </div>
-          );
-        })}
-        <div className="border-t border-navy-900/10 mt-3 pt-3 flex justify-between font-display font-bold text-navy-900">
-          <span>Total</span>
-          <span>₦{total.toLocaleString()}</span>
-        </div>
+    <div className="max-w-page mx-auto px-3 sm:px-6 py-7 sm:py-10">
+      <Seo title="Place your order" path="/checkout" />
+      <div className="px-1 sm:px-0">
+        <CheckoutSteps current={1} />
+        <PageTitle title="Check and place your order">You pay on the next page, once the order is placed.</PageTitle>
       </div>
-      {error && <p className="text-status-danger text-sm mb-4">{error}</p>}
-      <button
-        onClick={() => setShowDeliveryNotice(true)}
-        disabled={submitting}
-        className="w-full bg-gold-500 text-navy-900 font-bold py-3.5 rounded-md hover:bg-gold-700 transition-colors disabled:opacity-50"
-      >
-        {submitting ? "Placing order…" : "Place Order"}
-      </button>
 
-      {showDeliveryNotice && (
-        <div className="fixed inset-0 bg-navy-900/70 z-[100] flex items-center justify-center p-6">
-          <div className="bg-white rounded-card max-w-sm w-full p-6 text-center">
-            <h2 className="font-display font-bold text-lg text-navy-900 mb-2">Before you confirm</h2>
-            <p className="text-sm text-navy-900/70 mb-6">
-              You'll receive your product within <span className="font-semibold text-navy-900">5 working days</span> of
-              placing this order.
-              {!isSalesRepSelfOrder && !forCustomer && (
-                <> If under 65% is paid by the time it arrives, you'll have 2 weeks to complete payment.</>
-              )}
-            </p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setShowDeliveryNotice(false)}
-                disabled={submitting}
-                className="flex-1 border border-navy-900/15 text-navy-900 font-semibold text-sm py-2.5 rounded-md disabled:opacity-50"
-              >
-                Go back
-              </button>
-              <button
-                onClick={handlePlaceOrder}
-                disabled={submitting}
-                className="flex-1 bg-gold-500 text-navy-900 font-bold text-sm py-2.5 rounded-md hover:bg-gold-700 transition-colors disabled:opacity-50"
-              >
-                {submitting ? "Placing…" : "Confirm & Place Order"}
-              </button>
-            </div>
+      <div className="grid gap-5 lg:gap-8 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+        <div className="flex flex-col gap-4 min-w-0">
+          {forCustomer && (
+            <Notice tone="gold" icon="user-circle" title={forCustomer.kind === "distributor" ? `Restock order for ${forCustomer.name}` : `Order for ${forCustomer.name}`}>
+              {forCustomer.kind === "distributor"
+                ? "They'll pay from their own order page, or you can record a payment as admin."
+                : "Payment is made from the order page afterwards, by them, or by you if they don't have a login."}
+            </Notice>
+          )}
+          {repOwnOrder && (
+            <Notice tone="info">
+              This is your own order, not one for a customer. Sales rep orders are paid <strong>100% upfront</strong>, with no part payments.
+            </Notice>
+          )}
+          {!forCustomer && user?.role !== "admin" && <DeliverTo />}
+          <ul className="panel divide-y divide-frost-200">
+            {items.map((item) => (
+              <CartLine key={item.variantId} item={item} unitPrice={resolveUnitPrice(item, isDistributor, totalPacksInCart)} readOnly />
+            ))}
+          </ul>
+          <div>
+            <Button to="/cart" variant="ghost" icon="caret-left" className="!px-2">Change something</Button>
           </div>
         </div>
+
+        <aside className="panel p-5 lg:sticky lg:top-24" aria-label="Order total">
+          <p className="flex justify-between text-[15px]">
+            <span>{packsText(totalPacksInCart)}</span>
+            <span className="text-navy-900/75">{bottles} bottles</span>
+          </p>
+          <p className="flex justify-between items-baseline gap-4 border-t border-frost-200 pt-3 mt-3">
+            <span className="text-lg font-bold">Total</span>
+            <span className="price text-[2rem] leading-none">{naira(total)}</span>
+          </p>
+          <ul className="mt-4 space-y-2.5 text-[15px] text-navy-900/85">
+            <li className="flex gap-2.5"><Icon name="truck" size={20} className="mt-0.5 text-navy-700" /> Arrives within {DELIVERY_WORKING_DAYS} working days</li>
+            <li className="flex gap-2.5"><Icon name="pencil-simple" size={20} className="mt-0.5 text-navy-700" /> {mayCancel(user) ? "Change or cancel it" : "Change it"} for {EDIT_WINDOW_HOURS} hours</li>
+            {!repOwnOrder && !isDistributor && (
+              <li className="flex gap-2.5"><Icon name="credit-card" size={20} className="mt-0.5 text-navy-700" /> Pay {CUSTOMER_FIRST_PAYMENT_PERCENT}% or more to start</li>
+            )}
+          </ul>
+          {error && (
+            <p role="alert" className="mt-4 rounded-ctl bg-status-danger-soft px-3.5 py-3 text-[15px] font-semibold text-status-danger">{error}</p>
+          )}
+          <Button full size="lg" className="mt-5" onClick={() => setConfirming(true)} disabled={submitting}>
+            Place order
+          </Button>
+        </aside>
+      </div>
+
+      {confirming && (
+        <Modal
+          size="sm"
+          title="Before you confirm"
+          dismissible={!submitting}
+          onClose={() => setConfirming(false)}
+          footer={
+            <div className="flex gap-2.5">
+              <Button variant="outline" className="flex-1" onClick={() => setConfirming(false)} disabled={submitting}>Go back</Button>
+              <Button className="flex-1" onClick={placeOrder} loading={submitting} data-autofocus>Place order</Button>
+            </div>
+          }
+        >
+          <p className="text-navy-900/85 leading-relaxed">
+            You'll receive your yoghurt within <strong className="text-navy-900">{DELIVERY_WORKING_DAYS} working days</strong> of placing this order.
+            {!repOwnOrder && !forCustomer && " If under 65% is paid by the time it arrives, you'll have 2 weeks to complete payment."}
+          </p>
+          <p className="price text-3xl mt-4">{naira(total)}</p>
+        </Modal>
       )}
     </div>
   );

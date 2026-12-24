@@ -1,70 +1,72 @@
-import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Icon } from "./ui";
+import { CUSTOMER_FIRST_PAYMENT_PERCENT, DELIVERY_WORKING_DAYS, EDIT_WINDOW_HOURS } from "../utils/orderRules";
 
+// Every answer here describes what the site and the order rules actually do.
+// If a rule changes on the server, change the answer too.
 const FAQS = [
   {
-    q: "What is Lumine?",
-    a: "Lumine is a premium yoghurt brand operating across Nigeria, delivering fresh, quality dairy products to supermarkets, restaurants, hotels, pharmacies, and retailers nationwide.",
+    q: "What is the smallest order?",
+    a: "A quarter pack: 6 bottles of 35cl or 50cl, or 3 bottles of 1 litre. A full pack is 24 bottles of 35cl or 50cl, or 12 of 1 litre. From there you go up a quarter pack at a time.",
   },
   {
-    q: "How do I become a Lumine customer?",
-    a: "Visit our 'Become a Customer' page and fill out the registration form. Our team will review your application and activate your account within 24-48 hours. Once approved, you can log into the Customer Portal to browse products and place orders.",
+    q: "How do I pay?",
+    a: `On your order page, by card, bank transfer or USSD through Paystack. Your first payment has to be at least ${CUSTOMER_FIRST_PAYMENT_PERCENT}% of the order. After that you can pay the rest in any amounts you like. We don't take cash, or payments made anywhere outside your order page.`,
   },
   {
-    q: "What payment methods do you accept?",
-    a: "We accept debit card payments, bank transfers, and USSD payments. All payments go directly to Lumine — our distributors do not handle cash. Payment is confirmed automatically for card and USSD, while bank transfers are verified within a few hours.",
+    q: "When will my order arrive?",
+    a: `Within ${DELIVERY_WORKING_DAYS} working days of placing it. Your order page shows each step as it happens: placed, in production, on the way, received.`,
   },
   {
-    q: "How does delivery work?",
-    a: "Once your payment is confirmed, our warehouse prepares your order. A distributor in your area will be notified to pick up and deliver your products. You can track every stage of your order in real-time through the Customer Portal.",
+    q: "What if I haven't finished paying when it arrives?",
+    a: "If less than 65% is paid when it arrives, you have 2 weeks to pay the rest. You can place your next order once this one is fully paid.",
   },
   {
-    q: "What is the Lumine Loyalty Programme?",
-    a: "Our loyalty programme rewards you for every purchase. You earn points based on your order value, which can be redeemed for discounts on future orders. Check the Loyalty section in your Customer Portal for your points balance and active promotions.",
+    q: "Can I change or cancel an order?",
+    a: `Yes, for ${EDIT_WINDOW_HOURS} hours after you place it. After that it has gone into production and can't be changed. Sales reps and distributors can change an order, and ask us when one has to be cancelled.`,
   },
   {
-    q: "How do I become a distributor?",
-    a: "Visit our 'Distributor Opportunities' page and submit your application. We're looking for reliable logistics partners across all Nigerian states. Benefits include competitive commissions, a growing customer base, and full logistics support.",
+    q: "Do I have to wait for my account to be approved?",
+    a: "Not as a customer. Open your account and order straight away. Distributors and sales reps are checked by our team first, and can sign in once they're approved.",
+  },
+  {
+    q: "What does “Not available” on a bottle mean?",
+    a: (
+      <>
+        That size is off for now. <Link to="/contact" className="link">Get in touch with the team</Link> and we'll tell you when it's back.
+      </>
+    ),
+  },
+  {
+    q: "Can I use Lumine like an app?",
+    a: "Yes. Tap “Install app” at the top of the page and Lumine goes on your home screen. Once you're signed in, tap the bell to get alerts about your orders.",
+  },
+  {
+    q: "Who makes Lumine?",
+    a: "Bonchris Industry Nig. Ltd, in Kaduna. Lumine supplies supermarkets, restaurants, hotels, pharmacies, retailers and homes across Nigeria.",
   },
 ];
 
 export default function FAQ() {
-  const [openIndex, setOpenIndex] = useState(null);
-
   return (
-    <section id="faqs" className="max-w-3xl mx-auto px-6 py-16">
-      <p className="text-green-700 text-xs font-bold tracking-[3px] mb-3 text-center">FAQS</p>
-      <h2 className="font-display font-extrabold text-3xl md:text-4xl text-navy-900 mb-10 text-center">
-        Frequently Asked Questions
-      </h2>
-
-      <div className="divide-y divide-navy-900/10 border-t border-b border-navy-900/10">
-        {FAQS.map((item, i) => {
-          const isOpen = openIndex === i;
-          return (
-            <div key={item.q}>
-              <button
-                onClick={() => setOpenIndex(isOpen ? null : i)}
-                className="w-full flex items-center justify-between gap-4 py-5 text-left"
-                aria-expanded={isOpen}
-              >
-                <span className="font-display font-bold text-navy-900 text-sm md:text-base">
-                  {item.q}
-                </span>
-                <span
-                  className={`shrink-0 text-navy-900 text-xl leading-none transition-transform ${
-                    isOpen ? "rotate-45" : ""
-                  }`}
-                  aria-hidden="true"
-                >
-                  +
-                </span>
-              </button>
-              {isOpen && (
-                <p className="text-sm text-navy-900/70 leading-relaxed pb-5 pr-8">{item.a}</p>
-              )}
-            </div>
-          );
-        })}
+    <section id="faqs" className="max-w-page mx-auto px-5 sm:px-6 py-14 lg:py-20 lg:grid lg:grid-cols-[minmax(0,4fr)_minmax(0,7fr)] lg:gap-14">
+      <div>
+        <h2 className="text-4xl lg:text-5xl leading-[0.98]">Questions people ask</h2>
+        <p className="mt-4 text-lg text-navy-900/80 max-w-[24rem]">
+          Can't find yours? <Link to="/contact" className="link">Ask us</Link> or call{" "}
+          <a href="tel:+2347031102978" className="link tnum whitespace-nowrap">+234 703 110 2978</a>.
+        </p>
+      </div>
+      <div className="mt-6 lg:mt-0 border-b border-frost-300">
+        {FAQS.map((item) => (
+          <details key={item.q} className="group border-t border-frost-300">
+            <summary className="flex items-center justify-between gap-4 py-4 sm:py-5 cursor-pointer list-none [&::-webkit-details-marker]:hidden rounded-lg">
+              <h3 className="font-body !font-bold text-lg leading-snug">{item.q}</h3>
+              <Icon name="plus" size={20} className="text-navy-700 transition-transform duration-200 group-open:rotate-45" />
+            </summary>
+            <p className="pb-5 pr-9 text-navy-900/85 max-w-[62ch] leading-relaxed">{item.a}</p>
+          </details>
+        ))}
       </div>
     </section>
   );
