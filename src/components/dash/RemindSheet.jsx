@@ -5,6 +5,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { whatsappLink } from "../../utils/contact";
 import { naira } from "../../utils/naira";
 import { isSalesRep } from "../../utils/orderRules";
+import { shareUrl } from "../../utils/site";
 import { Button, Field, Modal, Notice, useToast } from "../ui";
 import Money from "../Money";
 
@@ -20,7 +21,7 @@ export default function RemindSheet({ customer, order, onClose }) {
   const { user } = useAuth();
   const mayPing = isSalesRep(user);
   const lumineReminds = mayPing && Boolean(customer.email);
-  const link = `${window.location.origin}/orders/${order.id}?pay=1`;
+  const link = `${shareUrl}/orders/${order.id}?pay=1`;
   const me = firstName(user.full_name);
   const [text, setText] = useState(
     `Hello ${firstName(customer.full_name)}, this is ${/^lumine$/i.test(me) ? me : `${me} from Lumine`}. ${naira(order.owed)} is left to pay on your order ${order.order_number}. ` +

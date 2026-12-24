@@ -3,6 +3,7 @@ import { registerSalesRepForDistributor } from "../../api/distributor";
 import { apiErrorMessage } from "../../utils/apiError";
 import { whatsappLink } from "../../utils/contact";
 import { localPhone, phoneProblem } from "../../utils/phone";
+import { shareUrl } from "../../utils/site";
 import PasswordInput from "../PasswordInput";
 import PlaceFields from "../PlaceFields";
 import { Button, Field, Notice, SectionTitle } from "../ui";
@@ -39,7 +40,7 @@ export default function RegisterSalesRep() {
     }
   };
 
-  const tell = saved && whatsappLink(saved.phone, `Hello ${saved.name.split(/\s+/)[0]}, your Lumine sales rep account is ready. Sign in at ${window.location.origin}/login with ${saved.email}. I'll give you the password. You can change it on the sign-in page under "Forgot password".`);
+  const tell = saved && whatsappLink(saved.phone, `Hello ${saved.name.split(/\s+/)[0]}, your Lumine sales rep account is ready. Sign in at ${shareUrl}/login with ${saved.email}. I'll give you the password. You can change it on the sign-in page under "Forgot password".`);
 
   return (
     <section className="max-w-2xl">

@@ -1,4 +1,5 @@
 import { whatsappLink } from "../../utils/contact";
+import { shareUrl } from "../../utils/site";
 import { Button, SkeletonRows, useToast } from "../ui";
 
 // Somebody's own sign-up link, with one tap to copy it and one to share it.
@@ -6,7 +7,7 @@ import { Button, SkeletonRows, useToast } from "../ui";
 export default function ReferralCard({ referral, kind, className = "" }) {
   const toast = useToast();
   if (!referral) return <SkeletonRows rows={1} className="h-52" />;
-  const link = `${window.location.origin}/register?${kind === "distributor" ? "role=distributor&" : ""}ref=${referral.referralCode}`;
+  const link = `${shareUrl}/register?${kind === "distributor" ? "role=distributor&" : ""}ref=${referral.referralCode}`;
   const text =
     kind === "distributor"
       ? `Buy Lumine yoghurt at distributor prices and resell it in your area. Sign up here: ${link}`
