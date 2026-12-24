@@ -9,6 +9,17 @@ export function whatsappNumber(phone) {
   return null;
 }
 
+// Whether an email could arrive at all: "name@gmail" is missing its end.
+export const canEmail = (email) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email || "");
+
+const firstName = (name) => String(name || "").trim().split(/\s+/)[0];
+
+// How a message from one of us to a customer starts.
+export function hello(customer, sender) {
+  const me = firstName(sender.full_name);
+  return `Hello ${firstName(customer.full_name)}, this is ${/^lumine$/i.test(me) ? me : `${me} from Lumine`}.`;
+}
+
 // Opens WhatsApp with the message already typed. Nothing is sent until the
 // person presses send themselves. Leave `phone` out to let them pick who.
 export function whatsappLink(phone, text) {
