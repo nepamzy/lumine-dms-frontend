@@ -2,7 +2,7 @@ import { useState } from "react";
 import { listMyCustomers } from "../../api/distributor";
 import useLoad from "../../hooks/useLoad";
 import { owedOn } from "../../utils/orderStage";
-import { SALES_REP_MAX_PACKS } from "../../utils/orderRules";
+import { repMaxPacks } from "../../utils/orderRules";
 import { Button, EmptyState, Icon, SearchBox, SectionTitle } from "../ui";
 import Money from "../Money";
 import Loaded from "./Loaded";
@@ -30,7 +30,7 @@ export default function PlaceOrder({ user, orders, isRep, onRegister, onReferral
             {mine ? (
               <><Money value={owedOn(mine)} /> is left on {mine.order_number}. Finish paying it before you order again.</>
             ) : isRep ? (
-              `Paid in full upfront, up to ${SALES_REP_MAX_PACKS} packs in one order.`
+              `Paid in full upfront, up to ${repMaxPacks(user.id)} packs in one order.`
             ) : (
               "At your distributor prices. The more packs in the order, the less each one costs."
             )}

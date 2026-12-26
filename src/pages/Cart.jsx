@@ -15,7 +15,7 @@ import StickyBar from "../components/shop/StickyBar";
 import { Button, Notice, PageTitle, useToast } from "../components/ui";
 import { prettyName, sizeLabel } from "../utils/flavours";
 import { naira, packUnits, packsText } from "../utils/pricing";
-import { CUSTOMER_FIRST_PAYMENT_PERCENT, SALES_REP_MAX_PACKS, isSalesRep } from "../utils/orderRules";
+import { CUSTOMER_FIRST_PAYMENT_PERCENT, isSalesRep, repMaxPacks } from "../utils/orderRules";
 
 function EmptyCart({ user }) {
   return (
@@ -56,7 +56,8 @@ export default function Cart() {
   const bottles = items.reduce((n, i) => n + i.quantity, 0);
   const off = items.filter((i) => i.unavailable);
   const repOwnOrder = isSalesRep(user) && !forCustomer;
-  const overRepLimit = repOwnOrder && totalPacksInCart > SALES_REP_MAX_PACKS;
+  const maxPacks = repMaxPacks(user?.id);
+  const overRepLimit = repOwnOrder && totalPacksInCart > maxPacks;
   const needsBuyer = user?.role === "admin" && !forCustomer;
   const blocked = Boolean(unpaid) || off.length > 0 || overRepLimit || needsBuyer;
   const paysInParts = !isDistributor && !repOwnOrder;
@@ -102,8 +103,8 @@ export default function Cart() {
             </Notice>
           )}
           {overRepLimit && (
-            <Notice tone="danger" title={`Sales rep orders stop at ${SALES_REP_MAX_PACKS} packs`}>
-              Take out {packsText(totalPacksInCart - SALES_REP_MAX_PACKS)} to carry on.
+            <Notice tone="danger" title={`Sales rep orders stop at ${maxPacks} packs`}>
+              Take out {packsText(totalPacksInCart - maxPacks)} to carry on.
             </Notice>
           )}
           {needsBuyer && (

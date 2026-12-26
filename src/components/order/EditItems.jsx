@@ -5,7 +5,7 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { quarterPackUnits } from "../../utils/packSizes";
 import { groupOrderItems, lineFromOrderItem, packPriceFor, packUnits, packsText } from "../../utils/pricing";
 import { prettyName, sizeLabel } from "../../utils/flavours";
-import { SALES_REP_MAX_PACKS } from "../../utils/orderRules";
+import { repMaxPacks } from "../../utils/orderRules";
 import PackStepper from "../shop/PackStepper";
 import { Button, Notice, useToast } from "../ui";
 import Money from "../Money";
@@ -30,7 +30,8 @@ export default function EditItems({ order, canCancel, onSaved, onClose }) {
     return found ? packPriceFor(found.variant, isDistributor, totalPacks) : l.was;
   };
   const total = lines.reduce((sum, l) => sum + priceOf(l) * packsOf(l), 0);
-  const tooManyForRep = order.buyerKind === "salesRepSelf" && totalPacks > SALES_REP_MAX_PACKS;
+  const maxPacks = repMaxPacks(order.customer_id);
+  const tooManyForRep = order.buyerKind === "salesRepSelf" && totalPacks > maxPacks;
 
   const addable = useMemo(
     () => (products || []).flatMap((p) => p.variants.filter((v) => v.is_available !== false && v.packPrice != null && !lines.some((l) => String(l.variantId) === String(v.id))).map((v) => ({ product: p, variant: v }))),
@@ -102,7 +103,7 @@ export default function EditItems({ order, canCancel, onSaved, onClose }) {
         <p className="price text-3xl leading-none" aria-live="polite"><Money value={total} /></p>
       </div>
 
-      {tooManyForRep && <Notice tone="warning" className="mt-4">Sales rep orders can hold up to {SALES_REP_MAX_PACKS} packs. This one has {packsText(totalPacks)}.</Notice>}
+      {tooManyForRep && <Notice tone="warning" className="mt-4">Sales rep orders can hold up to {maxPacks} packs. This one has {packsText(totalPacks)}.</Notice>}
       {error && <p role="alert" className="mt-3 text-[15px] font-semibold text-status-danger">{error}</p>}
       <div className="flex gap-2.5 mt-4">
         <Button variant="outline" className="flex-1" onClick={onClose} disabled={busy}>Discard</Button>
