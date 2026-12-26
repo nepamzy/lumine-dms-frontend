@@ -12,7 +12,7 @@ import Icon from "./ui/Icon";
 function NobsAgentBadge() {
   return (
     <a
-      href="https://www.nobs-agent.site"
+      href="https://nobs-agent.vercel.app"
       target="_blank"
       rel="noopener noreferrer"
       style={{
