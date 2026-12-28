@@ -1,8 +1,37 @@
+// Colours that change in dark mode are CSS variables (see src/index.css).
+const v = (name) => `rgb(var(--${name}) / <alpha-value>)`;
+// Solid white is the card surface. See-through white stays white: it is only
+// ever used on top of navy.
+const white = ({ opacityValue }) =>
+  /^0?\.\d+$/.test(opacityValue) ? `rgb(255 255 255 / ${opacityValue})` : `rgb(var(--surface) / ${opacityValue ?? 1})`;
+const frost = Object.fromEntries([50, 100, 200, 300, 400].map((n) => [n, v(`frost-${n}`)]));
+
 /** @type {import('tailwindcss').Config} */
 export default {
   content: ["./index.html", "./src/**/*.{js,jsx}"],
   theme: {
     extend: {
+      backgroundColor: {
+        white,
+        frost,
+        cream: { 50: v("frost-50") },
+        navy: { 900: v("navy-fill"), 100: v("info-soft") },
+        gold: { 100: v("gold-100") },
+        status: { "success-soft": v("ok-soft"), "warning-soft": v("warn-soft"), "danger-soft": v("bad-soft"), "info-soft": v("info-soft") },
+      },
+      textColor: {
+        navy: { 900: v("ink"), 800: v("ink"), 700: v("link") },
+        gold: { 700: v("gold-ink") },
+        leaf: { 700: v("leaf"), 900: v("leaf") },
+        green: { 700: v("leaf") },
+        lite: { 700: v("lite"), 900: v("lite") },
+        status: { success: v("ok"), warning: v("warn"), danger: v("bad"), info: v("info") },
+      },
+      borderColor: {
+        frost,
+        navy: { 900: v("ink"), 700: v("link") },
+      },
+      textDecorationColor: { navy: { 700: v("link") } },
       // Colours are sampled from the Lumine label and bottle caps, so the site
       // and the bottle on the shelf look like the same brand.
       colors: {

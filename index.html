@@ -43,6 +43,16 @@
       }
     </script>
 
+    <!-- Paints dark from the first moment on a phone where dark mode is showing
+         (utils/theme.js). -->
+    <script>
+      try {
+        if (localStorage.getItem("lumine_dark") === "on") document.documentElement.classList.add("dark");
+      } catch (e) {
+        // storage is blocked: the light page is fine
+      }
+    </script>
+
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Lumine" />
@@ -98,6 +108,7 @@
     <style>
       /* Shown for the moment before the app itself has loaded. */
       body { margin: 0; background: #f4f8fd; }
+      .dark body { background: #0b1222; }
       #boot { height: 100vh; display: flex; align-items: center; justify-content: center; }
       #boot img { width: 84px; height: 84px; animation: boot 1.4s ease-in-out infinite; }
       @keyframes boot { 50% { transform: scale(0.92); opacity: 0.7; } }

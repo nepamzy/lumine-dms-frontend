@@ -5,6 +5,7 @@ import { useCart } from "../context/CartContext";
 import { useInstallPrompt } from "../utils/installPrompt";
 import { usePushNotifications } from "../utils/pushNotifications";
 import { homeFor } from "../utils/orderRules";
+import { useDarkMode } from "../utils/theme";
 import PrivacyEyeButton from "./PrivacyEyeButton";
 import InstallSteps from "./InstallSteps";
 import Money from "./Money";
@@ -100,6 +101,7 @@ function BellButton() {
 export default function Navbar() {
   const { user, loading, logout } = useAuth();
   const { items, total, forCustomer } = useCart();
+  const theme = useDarkMode(user, loading);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const toast = useToast();
@@ -156,6 +158,16 @@ export default function Navbar() {
           )}
           {user && <BellButton />}
           {user && <PrivacyEyeButton />}
+          {theme.allowed && (
+            <IconButton
+              name={theme.dark ? "sun" : "moon"}
+              label={theme.dark ? "Switch to light mode" : "Switch to dark mode"}
+              onClick={theme.toggle}
+              size={44}
+              iconSize={22}
+              className="text-navy-900 hover:bg-frost-100"
+            />
+          )}
           {showCart && (
             <Link
               to="/cart"
