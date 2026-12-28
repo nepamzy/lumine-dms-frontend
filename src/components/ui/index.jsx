@@ -170,7 +170,7 @@ export function Switch({ on, onChange, label, busy = false, className = "" }) {
     <button type="button" role="switch" aria-checked={on} aria-label={label} aria-busy={busy || undefined} disabled={busy} onClick={() => onChange(!on)}
       className={`shrink-0 inline-flex items-center justify-center min-w-[56px] min-h-[44px] rounded-ctl disabled:opacity-60 ${className}`}>
       <span className={`relative w-[52px] h-[30px] rounded-full transition-colors ${on ? "bg-status-success" : "bg-frost-400"}`}>
-        <span className={`absolute top-[3px] left-[3px] w-6 h-6 rounded-full bg-white shadow-[0_1px_3px_rgba(5,20,58,0.35)] transition-transform ${on ? "translate-x-[22px]" : ""}`} />
+        <span className={`absolute top-[3px] left-[3px] w-6 h-6 rounded-full bg-[#fff] shadow-[0_1px_3px_rgba(5,20,58,0.35)] transition-transform ${on ? "translate-x-[22px]" : ""}`} />
       </span>
     </button>
   );

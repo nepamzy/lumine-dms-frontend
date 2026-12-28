@@ -27,6 +27,70 @@
   font-display: swap;
 }
 
+:root {
+  --surface: 255 255 255;
+  --ink: 10 35 87;
+  --link: 23 70 184;
+  --navy-fill: 10 35 87;
+  --frost-50: 244 248 253;
+  --frost-100: 234 242 251;
+  --frost-200: 215 229 244;
+  --frost-300: 189 210 234;
+  --frost-400: 143 175 211;
+  --gold-100: 255 244 209;
+  --gold-ink: 122 77 0;
+  --ok: 23 112 58;
+  --warn: 143 82 0;
+  --bad: 179 38 30;
+  --info: 23 70 184;
+  --ok-soft: 226 244 233;
+  --warn-soft: 255 241 214;
+  --bad-soft: 253 235 233;
+  --info-soft: 229 238 253;
+  --leaf: 23 101 43;
+  --lite: 13 91 166;
+}
+/* Dark mode: only for the account named in utils/theme.js. Screen only, so
+   anything printed stays black on white. */
+@media screen {
+  :root.dark {
+    color-scheme: dark;
+    --surface: 21 31 54;
+    --ink: 230 237 250;
+    --link: 143 178 255;
+    --navy-fill: 33 66 140;
+    --frost-50: 11 18 34;
+    --frost-100: 30 43 72;
+    --frost-200: 40 55 88;
+    --frost-300: 58 77 117;
+    --frost-400: 92 116 162;
+    --gold-100: 61 48 14;
+    --gold-ink: 255 209 82;
+    --ok: 110 214 145;
+    --warn: 255 190 90;
+    --bad: 255 143 135;
+    --info: 143 178 255;
+    --ok-soft: 20 54 38;
+    --warn-soft: 62 45 14;
+    --bad-soft: 70 28 30;
+    --info-soft: 24 44 86;
+    --leaf: 110 214 145;
+    --lite: 122 195 255;
+  }
+  /* The chosen half of a two-way switch stands out from its track. */
+  .dark .bg-frost-100 > .bg-white { background-color: rgb(var(--frost-300)); }
+  .dark footer.bg-navy-900 { background-color: #0d1a3d; }
+  .dark .shelf-lip { filter: brightness(0.45); }
+  .dark .skeleton { background-image: linear-gradient(90deg, #1b2845 25%, #24345a 50%, #1b2845 75%); }
+}
+/* Gold fills stay gold in the dark, so what sits on them stays navy. */
+:where(.bg-gold-500, .bg-gold-400, .bg-gold-200) {
+  --ink: 10 35 87;
+  --link: 23 70 184;
+  --gold-ink: 122 77 0;
+  color: rgb(var(--ink));
+}
+
 @layer base {
   html {
     -webkit-text-size-adjust: 100%;
@@ -76,6 +140,9 @@
     background-repeat: no-repeat;
     background-position: right 0.85rem center;
     background-size: 1rem;
+  }
+  .dark select.input {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 256 256' fill='%23E6EDFA'%3E%3Cpath d='M216.49 104.49l-80 80a12 12 0 0 1-17 0l-80-80a12 12 0 0 1 17-17L128 159l71.51-71.52a12 12 0 0 1 17 17Z'/%3E%3C/svg%3E");
   }
   textarea.input { min-height: 120px; }
   .input[aria-invalid="true"] { @apply border-status-danger; }
