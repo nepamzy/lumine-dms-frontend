@@ -4,14 +4,15 @@ export const STAGE_NAMES = ["Placed", "In production", "On the way", "Received"]
 
 // Where an order has got to, worked out from a row in an order list (rows
 // carry the dates but not a ready-made stage). Same rules as the server:
-// production starts by itself 48 hours after the order was placed.
+// production starts by itself 48 hours after the order was placed, or earlier
+// if an admin marks it.
 export function orderStage(o) {
   if (o.status === "cancelled") return { at: -1, key: "cancelled", label: "Cancelled" };
   const everyone = o.received_confirmed_admin_at && o.received_confirmed_buyer_at && (o.received_confirmed_staff_at || o.buyerKind !== "customer");
   if (o.received_confirmed_buyer_at || everyone) return { at: 3, key: "received", label: STAGE_NAMES[3] };
   if (o.transport_confirmed_at) return { at: 2, key: "transport", label: STAGE_NAMES[2] };
   const hours = (Date.now() - new Date(o.created_at).getTime()) / 3_600_000;
-  if (hours >= EDIT_WINDOW_HOURS) return { at: 1, key: "production", label: STAGE_NAMES[1] };
+  if (o.production_confirmed_at || hours >= EDIT_WINDOW_HOURS) return { at: 1, key: "production", label: STAGE_NAMES[1] };
   return { at: 0, key: "placed", label: STAGE_NAMES[0] };
 }
 

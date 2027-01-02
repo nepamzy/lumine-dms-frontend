@@ -22,7 +22,9 @@ function sentence(order, isBuyer) {
 }
 
 // Where the order is. Each stage it has reached gets its bottle cap.
-export default function OrderTracker({ order, isBuyer, showConfirmations = false }) {
+// `onToggle(stage, done)` makes the caps tappable (admin): tap to mark a stage,
+// tap again to take the mark off.
+export default function OrderTracker({ order, isBuyer, showConfirmations = false, onToggle, busy = false }) {
   const { stage } = order;
   if (!stage) return null;
   // For the buyer it's finished once they say so. Lumine's own view waits for
@@ -32,7 +34,9 @@ export default function OrderTracker({ order, isBuyer, showConfirmations = false
   const receivedAt = [order.received_confirmed_admin_at, order.received_confirmed_staff_at, order.received_confirmed_buyer_at].filter(Boolean).sort().pop();
   const dates = {
     placed: order.created_at,
-    production: stage.production ? productionStartsAt(order) : null,
+    production: stage.production
+      ? new Date(Math.min(productionStartsAt(order), order.production_confirmed_at ? new Date(order.production_confirmed_at) : Infinity))
+      : null,
     transport: order.transport_confirmed_at,
     received: received ? (isBuyer && order.received_confirmed_buyer_at) || receivedAt : null,
   };
@@ -44,11 +48,9 @@ export default function OrderTracker({ order, isBuyer, showConfirmations = false
         {STAGES.map((s, i) => {
           const on = done[s.key];
           const now = i === reached;
-          return (
-            <li key={s.key} aria-current={now ? "step" : undefined} className="relative flex flex-col items-center text-center">
-              {i > 0 && (
-                <span aria-hidden="true" className={`absolute top-[23px] h-1 -left-1/2 w-full ${i <= reached ? "bg-navy-700" : "bg-frost-200"}`} />
-              )}
+          const tappable = onToggle && s.key !== "placed";
+          const cap = (
+            <>
               <span className={`relative z-10 w-[50px] h-[50px] rounded-full ${now ? "ring-4 ring-gold-500 ring-offset-2" : ""} ${on ? "" : "bg-frost-100 ring-1 ring-inset ring-frost-300"}`}>
                 {on && <span className="crate-cap" data-on="true" style={{ "--cap": "#1746B8", "--cap-hi": "#2C62DB", "--cap-lo": "#0A2357" }} />}
                 <span className={`absolute inset-0 flex items-center justify-center ${on ? "text-white" : "text-navy-900/45"}`}>
@@ -57,11 +59,33 @@ export default function OrderTracker({ order, isBuyer, showConfirmations = false
               </span>
               <span className={`mt-2.5 text-[13px] sm:text-[15px] leading-tight ${now ? "font-bold" : on ? "font-semibold" : "text-navy-900/70"}`}>{s.label}</span>
               <span className="text-[13px] text-navy-900/70 tnum">{dates[s.key] ? dayShort(dates[s.key]) : ""}</span>
+            </>
+          );
+          return (
+            <li key={s.key} aria-current={now ? "step" : undefined} className="relative flex flex-col items-center text-center">
+              {i > 0 && (
+                <span aria-hidden="true" className={`absolute top-[23px] h-1 -left-1/2 w-full ${i <= reached ? "bg-navy-700" : "bg-frost-200"}`} />
+              )}
+              {tappable ? (
+                <button
+                  type="button"
+                  aria-pressed={Boolean(on)}
+                  aria-label={`${s.label}: ${on ? "marked. Tap to unmark" : "not marked. Tap to mark"}`}
+                  disabled={busy}
+                  onClick={() => onToggle(s.key, !on)}
+                  className="relative w-full flex flex-col items-center rounded-lg cursor-pointer active:translate-y-px disabled:opacity-60"
+                >
+                  {cap}
+                </button>
+              ) : (
+                cap
+              )}
             </li>
           );
         })}
       </ol>
       <p className="mt-4 text-[15px] text-center">{sentence(order, isBuyer)}</p>
+      {onToggle && <p className="mt-1 text-sm text-center text-navy-900/70">Tap a stage to mark it. Tap it again to undo.</p>}
 
       {(showConfirmations || (stage.transport && !received)) && !stage.received.allDone && (
         <div className="mt-4 pt-4 border-t border-frost-200 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-[15px]">

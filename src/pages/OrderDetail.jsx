@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
-import { cancelOrder, confirmReceived, confirmTransport, getOrder } from "../api/orders";
+import { cancelOrder, confirmReceived, confirmTransport, getOrder, setOrderStage } from "../api/orders";
 import { deleteOrder } from "../api/admin";
 import useAutoRefresh from "../hooks/useAutoRefresh";
 import { useOrderAgain } from "../hooks/useOrderAgain";
@@ -127,10 +127,10 @@ export default function OrderDetail() {
   const maySeeReceipts = isBuyer || isAdmin || isAssignedStaff;
 
   const ACTIONS = {
-    transport: { title: "Mark this order as on the way?", body: <>Do this when {order.order_number} for <strong>{order.customer_name}</strong> has left. Its expiry countdown starts now. This can't be undone.</>, confirm: "Yes, it's on the way", run: () => confirmTransport(order.id), done: "Marked as on the way" },
-    admin: { title: "Confirm it was received?", body: <>This is the admin confirmation for {order.order_number}. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "admin"), done: "Received confirmed for admin" },
-    staff: { title: isAdmin ? "Confirm for the sales rep?" : "Confirm it was received?", body: isAdmin ? <>Records that {order.sales_rep_name || "the sales rep"} says {order.order_number} was received. It can't be undone.</> : <>Tells Lumine that <strong>{order.customer_name}</strong> has order {order.order_number}. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "staff"), done: "Received confirmed" },
-    buyer: { title: `Confirm for the ${role.toLowerCase()}?`, body: <>Records that <strong>{order.customer_name}</strong> says {order.order_number} was received. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "buyer"), done: `Received confirmed for the ${role.toLowerCase()}` },
+    transport: { title: "Mark this order as on the way?", body: <>Do this when {order.order_number} for <strong>{order.customer_name}</strong> has left. Its expiry countdown starts now. Tap On the way on the tracker to undo.</>, confirm: "Yes, it's on the way", run: () => confirmTransport(order.id), done: "Marked as on the way" },
+    admin: { title: "Confirm it was received?", body: <>This is the admin confirmation for {order.order_number}. Tap Received on the tracker twice to undo.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "admin"), done: "Received confirmed for admin" },
+    staff: { title: isAdmin ? "Confirm for the sales rep?" : "Confirm it was received?", body: isAdmin ? <>Records that {order.sales_rep_name || "the sales rep"} says {order.order_number} was received.</> : <>Tells Lumine that <strong>{order.customer_name}</strong> has order {order.order_number}. It can't be undone.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "staff"), done: "Received confirmed" },
+    buyer: { title: `Confirm for the ${role.toLowerCase()}?`, body: <>Records that <strong>{order.customer_name}</strong> says {order.order_number} was received.</>, confirm: "Yes, confirm", run: () => confirmReceived(order.id, "buyer"), done: `Received confirmed for the ${role.toLowerCase()}` },
     mine: { title: "Has your order reached you?", body: <>Confirm only when you have everything in {order.order_number}. This can't be undone.</>, confirm: "Yes, I have it", run: () => confirmReceived(order.id), done: "Thank you. Marked as received" },
     cancel: {
       title: "Cancel this order?",
@@ -157,6 +157,18 @@ export default function OrderDetail() {
       else await refresh();
     } catch (err) {
       setActionError(apiErrorMessage(err, "That didn't work. Please try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const toggleStage = async (stage, done) => {
+    setBusy(true);
+    try {
+      setOrder(await setOrderStage(order.id, stage, done));
+      const name = { production: "In production", transport: "On the way", received: "Received" }[stage];
+      toast(done ? `Marked: ${name}` : `Unmarked: ${name}`);
+    } catch (err) {
+      toast(apiErrorMessage(err, "That didn't work. Please try again."), { tone: "error" });
     } finally {
       setBusy(false);
     }
@@ -202,7 +214,7 @@ export default function OrderDetail() {
               Nothing more needs to be paid on it.{paid > 0 && <> <Money value={paid} /> had been paid. For a refund, talk to the team.</>}
             </Notice>
           ) : (
-            <OrderTracker order={order} isBuyer={isBuyer} showConfirmations={isAdmin} />
+            <OrderTracker order={order} isBuyer={isBuyer} showConfirmations={isAdmin} onToggle={isAdmin ? toggleStage : undefined} busy={busy} />
           )}
 
           {staffToConfirm && !order.stage.transport && (
