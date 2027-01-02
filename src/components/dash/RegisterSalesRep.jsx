@@ -4,11 +4,12 @@ import { apiErrorMessage } from "../../utils/apiError";
 import { whatsappLink } from "../../utils/contact";
 import { localPhone, phoneProblem } from "../../utils/phone";
 import { shareUrl } from "../../utils/site";
+import OriginFields from "../OriginFields";
 import PasswordInput from "../PasswordInput";
 import PlaceFields from "../PlaceFields";
 import { Button, Field, Notice, SectionTitle } from "../ui";
 
-const EMPTY = { fullName: "", email: "", phone: "", password: "", businessName: "", state: "", localGovernment: "", address: "" };
+const EMPTY = { fullName: "", email: "", phone: "", password: "", businessName: "", state: "", localGovernment: "", address: "", stateOfOrigin: "", lgaOfOrigin: "", hometown: "" };
 
 // A distributor adding somebody to sell for them. Unlike a customer, the rep
 // gets a real account that works straight away.
@@ -61,7 +62,8 @@ export default function RegisterSalesRep() {
         <Field label="Password to start with" hint="At least 8 characters.">
           {(p) => <PasswordInput {...p} required minLength={8} value={form.password} onChange={set("password")} autoComplete="new-password" />}
         </Field>
-        <PlaceFields state={form.state} localGovernment={form.localGovernment} onChange={(place) => setForm((f) => ({ ...f, ...place }))} className="contents" />
+        <OriginFields form={form} setForm={setForm} className="contents" />
+        <PlaceFields stateLabel="State of residence" lgaLabel="Local government of residence" state={form.state} localGovernment={form.localGovernment} onChange={(place) => setForm((f) => ({ ...f, ...place }))} className="contents" />
         <Field label="Business name" optional className="sm:col-span-2">{(p) => <input {...p} value={form.businessName} onChange={set("businessName")} className="input" autoComplete="off" />}</Field>
         <Field label="Address" optional className="sm:col-span-2">
           {(p) => <textarea {...p} rows={2} value={form.address} onChange={set("address")} className="input !min-h-[84px]" />}

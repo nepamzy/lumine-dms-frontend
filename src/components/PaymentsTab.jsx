@@ -27,17 +27,25 @@ export default function PaymentsTab() {
       {(rows) => {
         const owing = rows.filter((o) => owedOn(o) > 0).sort((a, b) => new Date(a.created_at) - new Date(b.created_at));
         const settled = rows.filter((o) => owedOn(o) <= 0).sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
-        const ordered = rows.reduce((sum, o) => sum + Number(o.total_amount), 0);
-        const paid = rows.reduce((sum, o) => sum + Number(o.paid_amount), 0);
+        // Reps and distributors see their current order (the newest one, even
+        // when paid, until another is placed). Customers see everything. What's
+        // left to pay always counts every order.
+        const currentOnly = user.role === "distributor";
+        const newest = rows.reduce((a, b) => (new Date(b.created_at) > new Date(a.created_at) ? b : a));
+        const counted = currentOnly ? [newest] : rows;
+        const ordered = counted.reduce((sum, o) => sum + Number(o.total_amount), 0);
+        const paid = counted.reduce((sum, o) => sum + Number(o.paid_amount), 0);
         const left = owing.reduce((sum, o) => sum + owedOn(o), 0);
         return (
           <div className="flex flex-col gap-7">
             <section aria-label="Your payments so far" className={`rounded-card p-5 sm:p-6 ${left > 0 ? "bg-navy-900 text-white" : "bg-status-success-soft"}`}>
-              <p className={`text-[15px] ${left > 0 ? "text-white/85" : "text-navy-900/80"}`}>{left > 0 ? "Left to pay" : "You're all paid up"}</p>
-              <p className="price text-[2.6rem] sm:text-5xl leading-none mt-1.5"><Money value={left > 0 ? left : paid} /></p>
-              <ProgressBar percent={ordered > 0 ? (paid / ordered) * 100 : 0} tone={left > 0 ? "bg-gold-500" : undefined} className={`mt-4 ${left > 0 ? "!bg-white/20" : "!bg-white"}`} label="How much of everything you ordered is paid" />
+              <p className={`text-[15px] ${left > 0 ? "text-white/85" : "text-navy-900/80"}`}>{currentOnly ? "Total outstanding" : left > 0 ? "Left to pay" : "You're all paid up"}</p>
+              <p className="price text-[2.6rem] sm:text-5xl leading-none mt-1.5"><Money value={currentOnly || left > 0 ? left : paid} /></p>
+              <ProgressBar percent={ordered > 0 ? (paid / ordered) * 100 : 0} tone={left > 0 ? "bg-gold-500" : undefined} className={`mt-4 ${left > 0 ? "!bg-white/20" : "!bg-white"}`} label={currentOnly ? "How much of your current order is paid" : "How much of everything you ordered is paid"} />
               <p className={`mt-2 text-[15px] tnum ${left > 0 ? "text-white/85" : "text-navy-900/80"}`}>
-                {left > 0 ? <><Money value={paid} /> paid of <Money value={ordered} /> ordered. </> : <>That's everything you've ordered so far. </>}
+                {currentOnly ? (
+                  <>Current order <span className="whitespace-nowrap">{newest.order_number}</span>: <Money value={paid} /> paid of <Money value={ordered} />.</>
+                ) : left > 0 ? <><Money value={paid} /> paid of <Money value={ordered} /> ordered. </> : <>That's everything you've ordered so far. </>}
               </p>
             </section>
 

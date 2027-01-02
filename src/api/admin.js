@@ -214,3 +214,8 @@ export async function auditHierarchyLinks() {
   const { data } = await api.get(`/admin/distributors/hierarchy/audit`);
   return data.data;
 }
+
+export async function setDistributorBatch(distributorId, batch) {
+  const { data } = await api.patch(`/admin/distributors/${distributorId}/batch`, { batch });
+  return data.data;
+}

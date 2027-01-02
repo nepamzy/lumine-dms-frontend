@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { changeDistributorType, getDistributorHierarchySalesReps, getDistributorHistory, rejectDistributor, removeDistributor, restoreUser } from "../../api/admin";
+import { changeDistributorType, getDistributorHierarchySalesReps, getDistributorHistory, rejectDistributor, removeDistributor, restoreUser, setDistributorBatch } from "../../api/admin";
 import useLoad from "../../hooks/useLoad";
 import { useUrlState } from "../../hooks/useUrlState";
 import { day } from "../../utils/dates";
@@ -67,7 +67,7 @@ export default function TeamPerson({ id, team, customers, orders }) {
         person={person}
         name={name}
         kind={KINDS[person.distributor_type]}
-        badges={<><AccountNo person={person} />{parent && <Badge icon="storefront">Under {shownName(parent)}</Badge>}</>}
+        badges={<><AccountNo person={person} />{!isRep && person.batch && <Badge>Batch {person.batch}</Badge>}{parent && <Badge icon="storefront">Under {shownName(parent)}</Badge>}</>}
         actions={approved && !isRep && <Button to={orderForLink(person.user_id, name, "distributor")} icon="plus">Order for them</Button>}
       />
 
@@ -148,17 +148,46 @@ export default function TeamPerson({ id, team, customers, orders }) {
             rows={[
               ["Place", [history.data?.profile?.local_government, person.state].filter(Boolean).join(", "), true],
               ["Address", history.data?.profile?.address, true],
+              ["State of origin", [history.data?.profile?.lga_of_origin, history.data?.profile?.state_of_origin].filter(Boolean).join(", "), true],
+              ["Hometown", history.data?.profile?.hometown, true],
               ["Email", person.email, true],
               ["Referral code", person.referral_code],
               ["Territory", person.territory_name],
               ["Signed up", day(person.created_at)],
               ["Approved", day(person.approved_at)],
+              ...(isRep ? [] : [["Agreement signed", history.data?.profile?.agreement_signed_at ? day(history.data.profile.agreement_signed_at) : "Not signed on the website", true]]),
               ["Bank account for payouts", hasBank(person) ? [person.paystack_account_name, person.paystack_account_number].filter(Boolean).join(", ") : !isRep && "None yet. They add it from their own dashboard."],
             ]}
           />
+          {history.data?.profile?.agreement_signature && (
+            <section>
+              <SectionTitle title="Their signature" />
+              <img src={history.data.profile.agreement_signature} alt={`Signature of ${person.full_name}`} className="w-full max-w-[300px] rounded-ctl border border-frost-300 bg-[#fff]" />
+            </section>
+          )}
           <section>
             <SectionTitle title="Change this account" />
             <ManageList>
+              {!isRep && (
+                <ManageRow title={person.batch ? `Batch ${person.batch}` : "No batch yet"} text="Batch B pays at least 50% before production, and 100% before the order leaves the factory.">
+                  <Segmented
+                    label="Batch"
+                    size="sm"
+                    value={person.batch || ""}
+                    options={["A", "B", "C", "D"].map((b) => ({ value: b, label: b }))}
+                    onChange={async (batch) => {
+                      if (batch === person.batch) return;
+                      try {
+                        await setDistributorBatch(id, batch);
+                        await reload();
+                        toast(`${name} is now in batch ${batch}`, { tone: "success" });
+                      } catch {
+                        toast("Couldn't change the batch. Please try again.", { tone: "error" });
+                      }
+                    }}
+                  />
+                </ManageRow>
+              )}
               {isRep && (
                 <ManageRow title={parent ? `Works under ${shownName(parent)}` : "Works directly with Lumine"} text={parent ? "Their customers' payments go to that distributor's bank account." : "Their customers' payments come to Lumine."}>
                   <Button variant="outline" onClick={() => setOpen("move")}>Move</Button>

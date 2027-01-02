@@ -2,6 +2,7 @@ import { Icon } from "../ui";
 import { dayShort, weekdayTime } from "../../utils/dates";
 import { buyerRoleLabel } from "../../utils/roleLabels";
 import { EDIT_WINDOW_HOURS } from "../../utils/orderRules";
+import { awaitingHalf } from "../../utils/orderStage";
 
 const STAGES = [
   { key: "placed", label: "Placed", icon: "receipt" },
@@ -18,6 +19,7 @@ function sentence(order, isBuyer) {
   if (stage.received.buyer) return isBuyer ? "You've confirmed that it arrived." : `The ${buyerRoleLabel(order.buyerKind).toLowerCase()} has confirmed that it arrived.`;
   if (stage.transport) return isBuyer ? "On its way to you now." : "On its way to the buyer now.";
   if (stage.production) return "Being made and packed. Next, it goes on the road.";
+  if (awaitingHalf(order)) return "Goes into production once at least 50% is paid.";
   return `Goes into production on ${weekdayTime(productionStartsAt(order))}.`;
 }
 

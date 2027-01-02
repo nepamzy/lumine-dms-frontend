@@ -71,3 +71,8 @@ export async function updateLocation(latitude, longitude) {
   const { data } = await api.patch("/auth/me/location", { latitude, longitude });
   return data.data;
 }
+
+export async function getDistributorAgreement() {
+  const { data } = await api.get("/auth/distributor-agreement");
+  return data.data;
+}

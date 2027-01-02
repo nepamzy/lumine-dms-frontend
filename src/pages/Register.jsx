@@ -5,6 +5,9 @@ import { CUSTOMER_TYPES } from "../data/customerTypes";
 import { afterSignIn } from "../utils/afterSignIn";
 import { apiErrorMessage } from "../utils/apiError";
 import { localPhone, phoneProblem } from "../utils/phone";
+import Agreement from "../components/Agreement";
+import OriginFields from "../components/OriginFields";
+import SignaturePad from "../components/SignaturePad";
 import AuthShell from "../components/AuthShell";
 import PasswordInput from "../components/PasswordInput";
 import PlaceFields from "../components/PlaceFields";
@@ -37,6 +40,9 @@ const EMPTY = {
   customerType: "retailer",
   deliveryAddress: "",
   address: "",
+  stateOfOrigin: "",
+  lgaOfOrigin: "",
+  hometown: "",
 };
 
 export default function Register() {
@@ -56,6 +62,7 @@ export default function Register() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [waiting, setWaiting] = useState(false); // sent, now needs approval
+  const [signature, setSignature] = useState("");
 
   const isCustomer = kind === "customer";
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
@@ -72,6 +79,10 @@ export default function Register() {
       e.currentTarget.elements.phone?.focus();
       return;
     }
+    if (kind === "distributor" && !signature) {
+      setError("Sign the agreement in the signature box to send your application.");
+      return;
+    }
     setBusy(true);
     const phone = localPhone(form.phone);
     const email = form.email.trim().toLowerCase();
@@ -83,6 +94,7 @@ export default function Register() {
         role: isCustomer ? "customer" : "distributor",
         distributorType: isCustomer ? undefined : kind,
         referralCode,
+        signature: kind === "distributor" ? signature : undefined,
       });
     } catch (err) {
       setError(
@@ -185,6 +197,7 @@ export default function Register() {
         </div>
 
         <h2 className="text-2xl mt-10">{isCustomer ? "Your business" : "Where you work"}</h2>
+        {!isCustomer && <OriginFields form={form} setForm={setForm} className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5" />}
         <div className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5">
           <Field
             label="Business name"
@@ -205,6 +218,8 @@ export default function Register() {
           )}
           <PlaceFields
             className="sm:col-span-2 grid sm:grid-cols-2 gap-x-4 gap-y-5"
+            stateLabel={isCustomer ? "State" : "State of residence"}
+            lgaLabel={isCustomer ? "Local government" : "Local government of residence"}
             state={form.state}
             localGovernment={form.localGovernment}
             onChange={(place) => setForm((f) => ({ ...f, ...place }))}
@@ -223,6 +238,16 @@ export default function Register() {
             )}
           </Field>
         </div>
+
+        {kind === "distributor" && (
+          <section className="mt-10">
+            <h2 className="text-2xl">Distribution agreement</h2>
+            <p className="mt-2 mb-4 text-navy-900/80">Read it, then sign below. We email you a copy when your account is approved.</p>
+            <Agreement business={form.businessName} address={form.address} state={form.state} localGovernment={form.localGovernment} />
+            <h3 className="font-bold mt-5 mb-2">Your signature</h3>
+            <SignaturePad onChange={(value) => { setSignature(value); setError(null); }} />
+          </section>
+        )}
 
         {error && <Notice tone="danger" className="mt-6">{error}</Notice>}
         <Button type="submit" size="lg" full loading={busy} className="mt-7">

@@ -13,6 +13,7 @@ import { assignedLabel, buyerRoleLabel, isPersonalOrder } from "../utils/roleLab
 import { groupOrderItems, lineFromOrderItem, packsText } from "../utils/pricing";
 import { Button, ConfirmModal, EmptyState, IconButton, Icon, Notice, SectionTitle, Skeleton, SkeletonRows, useToast } from "../components/ui";
 import Money from "../components/Money";
+import { awaitingHalf, isBatchB } from "../utils/orderStage";
 import OrderTracker from "../components/order/OrderTracker";
 import PaymentPanel from "../components/order/PaymentPanel";
 import EditItems from "../components/order/EditItems";
@@ -217,6 +218,12 @@ export default function OrderDetail() {
             <OrderTracker order={order} isBuyer={isBuyer} showConfirmations={isAdmin} onToggle={isAdmin ? toggleStage : undefined} busy={busy} />
           )}
 
+          {isBuyer && !cancelled && isBatchB(order) && !settled && (
+            <Notice tone="warning" icon="wallet" title="Pay at least 50% before production starts">
+              Your order will not leave the factory until it is paid 100%.
+            </Notice>
+          )}
+
           {staffToConfirm && !order.stage.transport && (
             <div className="panel p-4 sm:px-5 flex flex-wrap items-center justify-between gap-3">
               <p className="text-[15px] flex-1 min-w-[180px]">Already handed over to {order.customer_name}?</p>
@@ -290,7 +297,7 @@ export default function OrderDetail() {
                     <p className="text-[15px] text-navy-900/80 mb-3 flex gap-2">
                       <Icon name="clock" size={20} className="text-navy-700" />
                       <span>
-                        {hoursLeft <= 1 ? <>Less than an hour left to {changeIt} this order.</> : <><strong>{hoursLeft} hours left</strong> to {changeIt} this order. After that it goes into production.</>}
+                        {awaitingHalf(order) ? <>You can {changeIt} this order until production starts.</> : hoursLeft <= 1 ? <>Less than an hour left to {changeIt} this order.</> : <><strong>{hoursLeft} hours left</strong> to {changeIt} this order. After that it goes into production.</>}
                         {!canCancel && <> To cancel it, <Link to={`/contact?cancel=${encodeURIComponent(order.order_number)}`} className="link">ask Lumine</Link>.</>}
                       </span>
                     </p>
