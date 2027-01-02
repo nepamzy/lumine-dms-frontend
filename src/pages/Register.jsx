@@ -6,6 +6,7 @@ import { afterSignIn } from "../utils/afterSignIn";
 import { apiErrorMessage } from "../utils/apiError";
 import { localPhone, phoneProblem } from "../utils/phone";
 import Agreement from "../components/Agreement";
+import ContactFields from "../components/ContactFields";
 import OriginFields from "../components/OriginFields";
 import SignaturePad from "../components/SignaturePad";
 import AuthShell from "../components/AuthShell";
@@ -43,6 +44,10 @@ const EMPTY = {
   stateOfOrigin: "",
   lgaOfOrigin: "",
   hometown: "",
+  village: "",
+  landmark: "",
+  whatsapp: "",
+  residentialAddress: "",
 };
 
 export default function Register() {
@@ -191,13 +196,20 @@ export default function Register() {
           <Field label="Email" optional={isCustomer}>
             {(p) => <input {...p} type="email" required={!isCustomer} value={form.email} onChange={set("email")} className="input" autoComplete="email" />}
           </Field>
+          {!isCustomer && <ContactFields form={form} setForm={setForm} />}
           <Field label="Password" hint="At least 8 characters." className="sm:col-span-2">
             {(p) => <PasswordInput {...p} required minLength={8} value={form.password} onChange={set("password")} autoComplete="new-password" />}
           </Field>
         </div>
 
+        {!isCustomer && (
+          <>
+            <h2 className="text-2xl mt-10">State of origin</h2>
+            <OriginFields form={form} setForm={setForm} className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5" />
+          </>
+        )}
+
         <h2 className="text-2xl mt-10">{isCustomer ? "Your business" : "Where you work"}</h2>
-        {!isCustomer && <OriginFields form={form} setForm={setForm} className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5" />}
         <div className="mt-4 grid sm:grid-cols-2 gap-x-4 gap-y-5">
           <Field
             label="Business name"
@@ -218,13 +230,11 @@ export default function Register() {
           )}
           <PlaceFields
             className="sm:col-span-2 grid sm:grid-cols-2 gap-x-4 gap-y-5"
-            stateLabel={isCustomer ? "State" : "State of residence"}
-            lgaLabel={isCustomer ? "Local government" : "Local government of residence"}
             state={form.state}
             localGovernment={form.localGovernment}
             onChange={(place) => setForm((f) => ({ ...f, ...place }))}
           />
-          <Field label={isCustomer ? "Delivery address" : "Address"} hint={isCustomer ? "Where should we bring your yoghurt? Add a landmark if it helps." : undefined} className="sm:col-span-2">
+          <Field label={isCustomer ? "Delivery address" : "Business address"} hint={isCustomer ? "Where should we bring your yoghurt? Add a landmark if it helps." : undefined} className="sm:col-span-2">
             {(p) => (
               <textarea
                 {...p}
