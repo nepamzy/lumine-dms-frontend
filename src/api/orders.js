@@ -66,6 +66,12 @@ export async function confirmTransport(orderId) {
 
 // `as` is optional — omit it to confirm your own box (buyer), or pass
 // 'admin' | 'staff' | 'buyer' when an admin is confirming on someone else's behalf.
+// Admin: mark or unmark a stage from the order's tracker.
+export async function setOrderStage(orderId, stage, done) {
+  const { data } = await api.patch(`/orders/${orderId}/stage`, { stage, done });
+  return data.data;
+}
+
 export async function confirmReceived(orderId, as) {
   const { data } = await api.patch(`/orders/${orderId}/confirm-received`, as ? { as } : {});
   return data.data;

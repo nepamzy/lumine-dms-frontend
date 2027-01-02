@@ -3,6 +3,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import Navbar from "./components/Navbar";
 import TabBar from "./components/TabBar";
 import Footer from "./components/Footer";
+import AgreementGate from "./components/AgreementGate";
 import OfflineNotice from "./components/OfflineNotice";
 import PageSkeleton from "./components/PageSkeleton";
 import Seo from "./components/Seo";
@@ -67,6 +68,7 @@ export default function App() {
       </a>
       <ScrollToTop />
       <Navbar />
+      <AgreementGate />
       <OfflineNotice />
       <SiteVisitRemindersPopup />
       <LocationConsentGate />
