@@ -5,18 +5,15 @@ import Loaded from "./dash/Loaded";
 const longDate = () => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric" }).format(new Date());
 
 // The distribution agreement with the applicant's own details filled in as they
-// type them. New distributors join in batch B.
-export default function Agreement({ business, address, state, localGovernment }) {
+// type them, with their batch ticked. New distributors join in batch B.
+export default function Agreement({ business, address, state, localGovernment, batch = "B" }) {
   const agreement = useLoad(getDistributorAgreement, []);
   const values = {
     date: longDate(),
     business: business?.trim() || "(your business name)",
     address: address?.trim() || "(your address)",
     area: state ? [localGovernment, `${state} State`].filter(Boolean).join(", ") : "(your area)",
-    A: " ",
-    B: "X",
-    C: " ",
-    D: " ",
+    ...Object.fromEntries(["A", "B", "C", "D"].map((letter) => [letter, batch === letter ? "X" : " "])),
   };
   return (
     <Loaded from={agreement} rows={3}>

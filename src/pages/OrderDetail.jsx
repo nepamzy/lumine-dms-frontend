@@ -218,7 +218,7 @@ export default function OrderDetail() {
             <OrderTracker order={order} isBuyer={isBuyer} showConfirmations={isAdmin} onToggle={isAdmin ? toggleStage : undefined} busy={busy} />
           )}
 
-          {isBuyer && !cancelled && isBatchB(order) && !settled && (
+          {isBuyer && !cancelled && isBatchB(order) && !settled && !order.stage.transport && (
             <Notice tone="warning" icon="wallet" title="Pay at least 50% before production starts">
               Your order will not leave the factory until it is paid 100%.
             </Notice>

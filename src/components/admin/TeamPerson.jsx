@@ -169,12 +169,12 @@ export default function TeamPerson({ id, team, customers, orders }) {
             <SectionTitle title="Change this account" />
             <ManageList>
               {!isRep && (
-                <ManageRow title={person.batch ? `Batch ${person.batch}` : "No batch yet"} text="Batch B pays at least 50% before production, and 100% before the order leaves the factory.">
+                <ManageRow title={person.batch ? `Batch ${person.batch}` : "No batch yet"} text="Batch B pays at least 50% before production, and 100% before the order leaves the factory. Batch C is closed.">
                   <Segmented
                     label="Batch"
                     size="sm"
                     value={person.batch || ""}
-                    options={["A", "B", "C", "D"].map((b) => ({ value: b, label: b }))}
+                    options={["A", "B", "C", "D"].map((b) => ({ value: b, label: b, disabled: b === "C" }))}
                     onChange={async (batch) => {
                       if (batch === person.batch) return;
                       try {

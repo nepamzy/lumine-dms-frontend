@@ -242,7 +242,7 @@ export default function Register() {
         {kind === "distributor" && (
           <section className="mt-10">
             <h2 className="text-2xl">Distribution agreement</h2>
-            <p className="mt-2 mb-4 text-navy-900/80">Read it, then sign below. We email you a copy when your account is approved.</p>
+            <p className="mt-2 mb-4 text-navy-900/80">Read it, then sign below. We email you a copy once your account is approved and the company has signed.</p>
             <Agreement business={form.businessName} address={form.address} state={form.state} localGovernment={form.localGovernment} />
             <h3 className="font-bold mt-5 mb-2">Your signature</h3>
             <SignaturePad onChange={(value) => { setSignature(value); setError(null); }} />
